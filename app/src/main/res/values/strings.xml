@@ -1,3 +1,398 @@
 <resources>
     <string name="app_name">GConta CRM</string>
+
+    <!-- App -->
+    <string name="app_title">GConta CRM</string>
+    <string name="app_subtitle">Gestão Contábil e Fiscal</string>
+
+    <!-- Auth -->
+    <string name="sign_in_title">Entrar</string>
+    <string name="sign_in_subtitle">Acesse sua conta</string>
+    <string name="sign_in_with_google">Entrar com Google</string>
+    <string name="privacy_notice">Ao continuar, você concorda com nossos termos</string>
+
+    <!-- Navigation -->
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_workspace">Workspace</string>
+    <string name="nav_payments">Pagamentos</string>
+    <string name="nav_support">Suporte</string>
+    <string name="nav_admin">Admin</string>
+    <string name="nav_security">Segurança</string>
+    <string name="nav_clients">Clientes</string>
+    <string name="nav_staff_departments">Equipe e Departamentos</string>
+
+    <!-- Tabs -->
+    <string name="tab_clients">Clientes</string>
+    <string name="tab_requests">Solicitações</string>
+    <string name="tab_deadlines">Prazos</string>
+    <string name="tab_documents">Documentos</string>
+    <string name="tab_comms">Comunicações</string>
+
+    <!-- KPI -->
+    <string name="kpi_summary">Resumo de KPIs</string>
+    <string name="active_requests">Solicitações Ativas</string>
+    <string name="urgent_alerts">Alertas Urgentes</string>
+    <string name="monthly_revenue">Receita Mensal</string>
+    <string name="sla_compliance">SLA</string>
+    <string name="process_distribution">Distribuição de Processos</string>
+    <string name="monthly_obligations_chart">Obrigações Mensais</string>
+
+    <!-- Export -->
+    <string name="export_monthly_report">Exportar Relatório Mensal</string>
+    <string name="export_pdf">PDF</string>
+    <string name="export_csv">CSV</string>
+    <string name="export_excel">Excel</string>
+
+    <!-- Push -->
+    <string name="send_push_alert">Enviar Alerta</string>
+    <string name="push_sent_toast">Notificação enviada!</string>
+    <string name="notif_channel_name">GConta Alertas</string>
+    <string name="notif_channel_desc">Notificações do sistema</string>
+
+    <!-- Search & Filter -->
+    <string name="search_placeholder">Buscar...</string>
+    <string name="filter_all">Todos</string>
+    <string name="status_pending">Pendente</string>
+    <string name="status_in_progress">Em Andamento</string>
+    <string name="status_awaiting_docs">Aguardando Docs</string>
+    <string name="status_completed">Concluído</string>
+    <string name="paid">Pago</string>
+    <string name="pending">Pendente</string>
+
+    <!-- Actions -->
+    <string name="new_request">Nova Solicitação</string>
+    <string name="new_deadline">Novo Prazo</string>
+    <string name="new_document">Novo Documento</string>
+    <string name="new_communication">Nova Comunicação</string>
+    <string name="new_payment">Novo Pagamento</string>
+    <string name="attach_from_drive">Anexar do Drive</string>
+    <string name="link_google_drive">Link Google Drive</string>
+    <string name="open_drive_file">Abrir Arquivo</string>
+    <string name="generate_pix">Gerar PIX</string>
+    <string name="copy_pix_code">Copiar Código PIX</string>
+    <string name="pix_copied">PIX copiado!</string>
+    <string name="mark_as_paid">Marcar como Pago</string>
+    <string name="mark_filed">Marcar como Protocolado</string>
+    <string name="advance_status">Avançar Status</string>
+
+    <!-- Gateway -->
+    <string name="gateway_status_title">Status do Gateway</string>
+    <string name="gateway_configured">Configurado</string>
+    <string name="gateway_missing_key">Chave ausente</string>
+    <string name="payment_recorded_locally">Pagamento registrado localmente</string>
+    <string name="asaas_charge_created">Cobrança criada</string>
+    <string name="open_payment_invoice">Abrir Fatura</string>
+
+    <!-- AI -->
+    <string name="ai_bot_title">Assistente IA</string>
+    <string name="ai_bot_subtitle">Suporte inteligente</string>
+    <string name="ai_prompt_hint">Digite sua pergunta...</string>
+    <string name="ai_welcome_msg">Olá! Como posso ajudar?</string>
+    <string name="ai_quick_prompts">Perguntas rápidas</string>
+    <string name="clear_chat_label">Limpar Chat</string>
+
+    <!-- FAQ -->
+    <string name="faq_title">Perguntas Frequentes</string>
+    <string name="faq_search_hint">Buscar FAQ...</string>
+    <string name="ask_ai_about_faq">Perguntar à IA sobre FAQ</string>
+
+    <!-- Admin -->
+    <string name="admin_analytics_title">Analytics Admin</string>
+    <string name="admin_performance_metrics">Métricas de Performance</string>
+    <string name="admin_activity_report_title">Relatório de Atividade</string>
+    <string name="export_admin_pdf">Exportar PDF Admin</string>
+    <string name="export_admin_csv">Exportar CSV Admin</string>
+
+    <!-- RBAC -->
+    <string name="rbac_title">Controle de Acesso</string>
+    <string name="rbac_search_hint">Buscar usuário...</string>
+    <string name="user_active_label">Ativo</string>
+    <string name="user_suspended_label">Suspenso</string>
+    <string name="rbac_matrix_summary">Resumo da Matriz RBAC</string>
+
+    <!-- Reports -->
+    <string name="reports_module_title">Relatórios</string>
+    <string name="period_all">Todo o Período</string>
+    <string name="period_30_days">30 Dias</string>
+    <string name="period_7_days">7 Dias</string>
+    <string name="report_preview_title">Pré-visualização</string>
+    <string name="tap_chart_hint">Toque no gráfico para detalhes</string>
+
+    <!-- 2FA -->
+    <string name="security_2fa_title">Autenticação de Dois Fatores</string>
+    <string name="firebase_mfa_setup_info">Configurar MFA Firebase</string>
+    <string name="firebase_mfa_enrollment_info">Inscrição MFA</string>
+    <string name="enable_2fa">Ativar 2FA</string>
+    <string name="disable_2fa">Desativar 2FA</string>
+    <string name="verify_2fa_code">Verificar Código</string>
+    <string name="enter_6_digit_code">Digite o código de 6 dígitos</string>
+    <string name="totp_current_preview">Código atual</string>
+    <string name="totp_secret_label">Chave Secreta</string>
+    <string name="two_factor_challenge_title">Desafio 2FA</string>
+    <string name="two_factor_invalid_code">Código inválido</string>
+    <string name="copy_otp_auth_uri_label">Copiar URI OTP</string>
+    <string name="otp_countdown_label">Contagem regressiva</string>
+
+    <!-- RBAC Restricted -->
+    <string name="rbac_restricted_title">Acesso Restrito</string>
+    <string name="rbac_restricted_body">Você não tem permissão para esta ação</string>
+    <string name="current_role_label">Função Atual</string>
+
+    <!-- Account -->
+    <string name="account_suspended_title">Conta Suspensa</string>
+    <string name="account_suspended_body">Sua conta foi suspensa</string>
+
+    <!-- LGPD -->
+    <string name="lgpd_title">LGPD</string>
+    <string name="lgpd_consent_label">Concordo com os termos de privacidade</string>
+
+    <!-- Audit -->
+    <string name="audit_trail_title">Trilha de Auditoria</string>
+
+    <!-- Preferences -->
+    <string name="preferences_title">Preferências</string>
+    <string name="language_label">Idioma</string>
+    <string name="theme_label">Tema</string>
+    <string name="theme_system">Sistema</string>
+    <string name="theme_light">Claro</string>
+    <string name="theme_dark">Escuro</string>
+    <string name="sign_out_label">Sair</string>
+    <string name="load_starter_templates">Carregar Modelos Iniciais</string>
+    <string name="empty_workspace_hint">Workspace vazio</string>
+    <string name="save_label">Salvar</string>
+    <string name="cancel_label">Cancelar</string>
+    <string name="client_name_label">Nome do Cliente</string>
+    <string name="cnpj_label">CNPJ</string>
+    <string name="title_label">Título</string>
+    <string name="description_label">Descrição</string>
+    <string name="amount_label">Valor</string>
+    <string name="category_label">Categoria</string>
+    <string name="priority_label">Prioridade</string>
+    <string name="regime_label">Regime Tributário</string>
+    <string name="channel_label">Canal</string>
+    <string name="drive_url_label">URL do Drive</string>
+    <string name="obligation_code_label">Código da Obrigação</string>
+    <string name="new_client">Novo Cliente</string>
+    <string name="edit_client">Editar Cliente</string>
+    <string name="delete_client">Excluir Cliente</string>
+    <string name="confirm_delete_client">Confirmar exclusão do cliente?</string>
+    <string name="company_name_label">Razão Social</string>
+    <string name="trade_name_label">Nome Fantasia</string>
+    <string name="email_label">E-mail</string>
+    <string name="phone_label">Telefone</string>
+    <string name="accountant_owner_label">Responsável Contábil</string>
+    <string name="monthly_fee_label">Mensalidade</string>
+    <string name="notes_label">Observações</string>
+    <string name="client_inactive_label">Inativo</string>
+    <string name="pending_requests_summary">Resumo de Solicitações Pendentes</string>
+    <string name="upcoming_deadlines_summary">Prazos Próximos</string>
+    <string name="active_clients_summary">Clientes Ativos</string>
+    <string name="quick_shortcuts_title">Atalhos Rápidos</string>
+    <string name="view_all_label">Ver Todos</string>
+    <string name="edit_label">Editar</string>
+    <string name="delete_label">Excluir</string>
+    <string name="validation_company_required">Nome da empresa é obrigatório</string>
+    <string name="validation_cnpj_invalid">CNPJ inválido</string>
+    <string name="validation_email_invalid">E-mail inválido</string>
+    <string name="validation_phone_invalid">Telefone inválido</string>
+    <string name="validation_fee_invalid">Valor inválido</string>
+
+    <!-- Client Sections -->
+    <string name="client_section_company">Empresa (RFB)</string>
+    <string name="client_section_contact">Contato</string>
+    <string name="client_section_tax">Fiscal</string>
+    <string name="mrr_label">MRR</string>
+    <string name="status_active_only">Apenas Ativos</string>
+    <string name="status_inactive_only">Apenas Inativos</string>
+    <string name="optional_label">Opcional</string>
+    <string name="nav_clients_short">Clientes</string>
+    <string name="clients_exclusive_subtitle">Área exclusiva de clientes</string>
+    <string name="clients_search_hint">Buscar clientes...</string>
+    <string name="client_section_address">Endereço Fiscal</string>
+    <string name="client_section_sped">SPED / EFD / DCTFWeb</string>
+    <string name="client_section_esocial">eSocial & Certificado</string>
+    <string name="natureza_juridica_label">Natureza Jurídica</string>
+    <string name="cnae_principal_label">CNAE Principal</string>
+    <string name="inscricao_estadual_label">Inscrição Estadual</string>
+    <string name="inscricao_municipal_label">Inscrição Municipal</string>
+    <string name="suframa_label">SUFRAMA</string>
+    <string name="cep_label">CEP</string>
+    <string name="logradouro_label">Logradouro</string>
+    <string name="numero_label">Número</string>
+    <string name="complemento_label">Complemento</string>
+    <string name="bairro_label">Bairro</string>
+    <string name="codigo_municipio_ibge_label">Código Município IBGE</string>
+    <string name="uf_label">UF</string>
+    <string name="ind_ativ_sped_label">Ind. Atividade SPED</string>
+    <string name="cod_inc_trib_label">Código de Incidência Tributária</string>
+    <string name="perfil_sped_label">Perfil SPED</string>
+    <string name="sped_ecd_label">ECD Obrigatório</string>
+    <string name="sped_ecf_label">ECF Obrigatório</string>
+    <string name="efd_reinf_label">EFD-Reinf Obrigatório</string>
+    <string name="dctf_web_label">DCTFWeb Ativo</string>
+    <string name="class_trib_esocial_label">Classificação Tributária eSocial</string>
+    <string name="fpas_code_label">Código FPAS</string>
+    <string name="codigo_terceiros_label">Código Terceiros</string>
+    <string name="rat_aliquota_label">Alíquota RAT</string>
+    <string name="fap_fator_label">Fator FAP</string>
+    <string name="desoneracao_folha_label">Desoneração da Folha</string>
+    <string name="certificado_tipo_label">Tipo de Certificado</string>
+    <string name="certificado_validade_label">Validade do Certificado</string>
+    <string name="fiscal_dossier_title">Dossiê Fiscal</string>
+    <string name="linked_request_label">Solicitação Vinculada</string>
+    <string name="deadline_urgent">Urgente</string>
+    <string name="deadline_filed">Protocolado</string>
+    <string name="deadline_upcoming">Próximo</string>
+    <string name="deadline_overdue">Vencido</string>
+    <string name="total_obligations_label">obrigações</string>
+    <string name="compliance_index_label">Índice de Conformidade</string>
+    <string name="resolved_by_dept_title">Resolvidas por Departamento</string>
+    <string name="resolved_by_dept_subtitle">Taxa de resolução por departamento</string>
+    <string name="resolved_label">Resolvidas</string>
+    <string name="open_label">Abertas</string>
+    <string name="resolution_rate_label">Taxa de Resolução</string>
+    <string name="no_metrics_data_hint">Sem dados de métricas</string>
+    <string name="tax_deadlines_status_title">Status dos Prazos Fiscais</string>
+    <string name="tax_deadlines_status_subtitle">Visão geral dos prazos</string>
+    <string name="unassigned_dept_label">Não Atribuído</string>
+    <string name="manage_team_shortcut">Gerenciar Equipe</string>
+    <string name="staff_departments_subtitle">Gerencie sua equipe e departamentos</string>
+    <string name="tab_staff">Equipe</string>
+    <string name="tab_departments">Departamentos</string>
+    <string name="new_staff">Novo Membro</string>
+    <string name="new_department">Novo Departamento</string>
+    <string name="full_name_label">Nome Completo</string>
+    <string name="role_title_label">Cargo</string>
+    <string name="crc_number_label">CRC</string>
+    <string name="department_label">Departamento</string>
+    <string name="department_code_label">Código</string>
+    <string name="sla_hours_label">SLA (horas)</string>
+    <string name="description_label_field">Descrição</string>
+    <string name="manager_label">Gerente</string>
+    <string name="specialty_label">Especialidade</string>
+    <string name="validation_name_required">Nome é obrigatório</string>
+    <string name="validation_dept_code_invalid">Código do departamento inválido</string>
+    <string name="validation_sla_invalid">SLA inválido</string>
+    <string name="delete_staff">Excluir Membro</string>
+    <string name="confirm_delete_staff">Confirmar exclusão do membro?</string>
+    <string name="delete_department">Excluir Departamento</string>
+    <string name="confirm_delete_department">Confirmar exclusão do departamento?</string>
+    <string name="avg_sla_hours_label">SLA médio</string>
+    <string name="delete_communication">Excluir Comunicação</string>
+    <string name="confirm_delete_communication">Confirmar exclusão da comunicação?</string>
+    <string name="confirm_delete_request">Confirmar exclusão da solicitação?</string>
+    <string name="confirm_delete_deadline">Confirmar exclusão do prazo?</string>
+    <string name="confirm_delete_document">Confirmar exclusão do documento?</string>
+    <string name="select_client_label">Selecionar Cliente</string>
+    <string name="client_name_label_field">Nome do Cliente</string>
+    <string name="new_deadline_title">Novo Prazo Fiscal</string>
+    <string name="new_document_title">Novo Documento</string>
+    <string name="edit_deadline_title">Editar Prazo</string>
+    <string name="edit_document_title">Editar Documento</string>
+    <string name="dossier_edit_client_button">Editar Cliente</string>
+    <string name="dashboard_view_overview">Visão Geral</string>
+    <string name="dashboard_view_metrics">Métricas Visuais</string>
+    <string name="dashboard_open_workspace_btn">Abrir Workspace</string>
+    <string name="dashboard_period_0">Todo o Período</string>
+    <string name="dashboard_period_30">30 Dias</string>
+    <string name="dashboard_period_7">7 Dias</string>
+    <string name="dashboard_regime_all">Todos</string>
+    <string name="dashboard_regime_simples">Simples</string>
+    <string name="dashboard_regime_presumido">Presumido</string>
+    <string name="dashboard_regime_real">Real</string>
+    <string name="dashboard_regime_mei">MEI</string>
+    <string name="bento_stat_pending_requests">Solicitações Pendentes</string>
+    <string name="bento_stat_upcoming_deadlines">Prazos Próximos</string>
+    <string name="shortcut_clients">Clientes</string>
+    <string name="shortcut_requests">Solicitações</string>
+    <string name="shortcut_deadlines">Prazos</string>
+    <string name="shortcut_documents">Documentos</string>
+    <string name="shortcut_payments">Pagamentos</string>
+    <string name="shortcut_admin">Admin</string>
+    <string name="shortcut_staff_departments">Equipe/Depts</string>
+    <string name="shortcut_comms">Comunicações</string>
+    <string name="chart_resolved_by_department">Resolvidas por Departamento</string>
+    <string name="chart_tax_deadlines_status">Status dos Prazos Fiscais</string>
+    <string name="dept_metric_row">Métrica do Departamento</string>
+    <string name="deadline_status_slice">Fatia do Status do Prazo</string>
+    <string name="process_distribution_title">Distribuição de Processos</string>
+    <string name="monthly_obligations_title">Obrigações Mensais</string>
+    <string name="save_client_button">Salvar Cliente</string>
+    <string name="staff_form_name">Nome</string>
+    <string name="staff_form_role">Cargo</string>
+    <string name="staff_form_save">Salvar Membro</string>
+    <string name="dept_form_name">Nome</string>
+    <string name="dept_form_code">Código</string>
+    <string name="dept_form_sla">SLA</string>
+    <string name="dept_form_save">Salvar Departamento</string>
+    <string name="edit_staff_">Editar Membro</string>
+    <string name="delete_staff_">Excluir Membro</string>
+    <string name="edit_dept_">Editar Departamento</string>
+    <string name="delete_dept_">Excluir Departamento</string>
+    <string name="edit_comm_">Editar Comunicação</string>
+    <string name="delete_comm_">Excluir Comunicação</string>
+    <string name="contact_request_">Contato</string>
+    <string name="edit_request_">Editar Solicitação</string>
+    <string name="delete_request_">Excluir Solicitação</string>
+    <string name="pick_drive_document_button">Escolher Documento</string>
+    <string name="link_drive_url_button">Link Drive</string>
+    <string name="doc_save_button">Salvar Documento</string>
+    <string name="workspace_fab_add">Adicionar</string>
+    <string name="workspace_manage_team_chip">Gerenciar Equipe</string>
+    <string name="workspace_tab_0">Solicitações</string>
+    <string name="workspace_tab_1">Prazos</string>
+    <string name="workspace_tab_2">Documentos</string>
+    <string name="workspace_tab_3">Comunicações</string>
+    <string name="advanced_search_input">Busca Avançada</string>
+    <string name="regime_filter_">Filtro de Regime</string>
+    <string name="filter_chip">Filtro</string>
+    <string name="empty_list_card">Lista vazia</string>
+    <string name="status_badge">Badge de Status</string>
+    <string name="load_starter_templates_button">Carregar Modelos</string>
+    <string name="dashboard_period_all">Todo o Período</string>
+    <string name="dashboard_period_30_days">30 Dias</string>
+    <string name="dashboard_period_7_days">7 Dias</string>
+    <string name="dashboard_regime_all_label">Todos</string>
+    <string name="dashboard_regime_simples_label">Simples</string>
+    <string name="dashboard_regime_presumido_label">Presumido</string>
+    <string name="dashboard_regime_real_label">Real</string>
+    <string name="dashboard_regime_mei_label">MEI</string>
+    <string name="bento_pair_row">Linha de Pares Bento</string>
+    <string name="bento_stat_tile">Tile de Estatística Bento</string>
+    <string name="bento_section_header">Cabeçalho de Seção Bento</string>
+    <string name="bento_action_tile">Tile de Ação Bento</string>
+    <string name="bento_card">Cartão Bento</string>
+    <string name="hero_bento_tile">Tile Hero Bento</string>
+    <string name="urgent_alert_bento_tile">Tile de Alerta Urgente Bento</string>
+    <string name="client_management_bento_shortcut_card">Cartão de Atalho de Gestão de Clientes Bento</string>
+    <string name="pending_requests_summary_bento_card">Cartão de Resumo de Solicitações Pendentes Bento</string>
+    <string name="upcoming_deadlines_bento_card">Cartão de Prazos Próximos Bento</string>
+    <string name="resolved_by_department_chart_card">Cartão de Gráfico de Resolvidas por Departamento Bento</string>
+    <string name="tax_deadlines_status_chart_card">Cartão de Gráfico de Status dos Prazos Fiscais Bento</string>
+    <string name="process_donut_bento_card">Cartão de Donut de Processos Bento</string>
+    <string name="obligations_bar_bento_card">Cartão de Barra de Obrigações Bento</string>
+    <string name="reports_export_bento_card">Cartão de Exportação de Relatórios Bento</string>
+    <string name="empty_chart_placeholder">Placeholder de Gráfico Vazio</string>
+    <string name="legend_dot">Ponto da Legenda</string>
+    <string name="staff_bento_card">Cartão de Staff Bento</string>
+    <string name="department_bento_card">Cartão de Departamento Bento</string>
+    <string name="staff_form_sheet">Formulário de Staff</string>
+    <string name="department_form_sheet">Formulário de Departamento</string>
+    <string name="dossier_section_title">Título da Seção do Dossiê</string>
+    <string name="dossier_line">Linha do Dossiê</string>
+    <string name="toggle_row">Linha de Alternância</string>
+    <string name="client_fiscal_dossier_sheet">Folha de Dossiê Fiscal do Cliente</string>
+    <string name="client_fiscal_form_sheet">Formulário Fiscal do Cliente</string>
+    <string name="registered_client_dropdown_selector">Seletor de Cliente Registrado</string>
+    <string name="create_deadline_dialog">Diálogo de Criação de Prazo</string>
+    <string name="create_drive_doc_dialog">Diálogo de Criação de Documento do Drive</string>
+    <string name="workspace_search_bar">Barra de Busca do Workspace</string>
+    <string name="workspace_filter_strip">Faixa de Filtro do Workspace</string>
+    <string name="workspace_requests_list_content">Conteúdo da Lista de Solicitações do Workspace</string>
+    <string name="workspace_deadlines_list_content">Conteúdo da Lista de Prazos do Workspace</string>
+    <string name="workspace_documents_list_content">Conteúdo da Lista de Documentos do Workspace</string>
+    <string name="workspace_comms_list_content">Conteúdo da Lista de Comunicações do Workspace</string>
+    <string name="workspace_kpi_strip">Faixa de KPI do Workspace</string>
+    <string name="empty_list_card_hint">Cartão de Lista Vazia</string>
+    <string name="status_badge_component">Componente de Badge de Status</string>
 </resources>

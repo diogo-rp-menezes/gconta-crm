@@ -351,380 +351,191 @@ fun WorkspaceScreen(
             ) {
                 when (selectedTab) {
                     0 -> {
-                        WorkspaceKpiStrip(
-                            strings = strings,
-                            openCount = requests.count { it.status != "COMPLETED" },
-                            doneCount = requests.count { it.status == "COMPLETED" }
-                        )
-
-                        WorkspaceRequestsList(
-                            strings = strings,
-                            filteredRequests = filteredRequests,
-                            onRequestClick = {},
-                            onRequestDelete = { onDeleteRequest(it) }
-                        )
+                        item {
+                            WorkspaceKpiStrip(
+                                strings = strings,
+                                openCount = requests.count { it.status != "COMPLETED" },
+                                doneCount = requests.count { it.status == "COMPLETED" }
+                            )
+                        }
+                        item {
+                            WorkspaceRequestsListContent(
+                                strings = strings,
+                                filteredRequests = filteredRequests,
+                                onRequestClick = {},
+                                onRequestDelete = { onDeleteRequest(it) }
+                            )
+                        }
                     }
 
                     1 -> {
-                        WorkspaceKpiStrip(
-                            strings = strings,
-                            openCount = deadlines.count { it.status == "URGENT" || it.status == "OVERDUE" },
-                            doneCount = deadlines.count { it.status == "FILED" }
-                        )
-
-                        WorkspaceDeadlinesList(
-                            strings = strings,
-                            filteredDeadlines = filteredDeadlines
-                        )
+                        item {
+                            WorkspaceKpiStrip(
+                                strings = strings,
+                                openCount = deadlines.count { it.status == "URGENT" || it.status == "OVERDUE" },
+                                doneCount = deadlines.count { it.status == "FILED" }
+                            )
+                        }
+                        item {
+                            WorkspaceDeadlinesListContent(
+                                strings = strings,
+                                filteredDeadlines = filteredDeadlines,
+                                dateFormat = dateFormat,
+                                brlFormat = brlFormat
+                            )
+                        }
                     }
 
                     2 -> {
-                        WorkspaceKpiStrip(
-                            strings = strings,
-                            openCount = documents.size,
-                            doneCount = documents.count { it.sharedWithClient }
-                        )
-
-                        WorkspaceDocumentsList(
-                            strings = strings,
-                            filteredDocs = filteredDocs
-                        )
+                        item {
+                            WorkspaceKpiStrip(
+                                strings = strings,
+                                openCount = documents.size,
+                                doneCount = documents.count { it.sharedWithClient }
+                            )
+                        }
+                        item {
+                            WorkspaceDocumentsListContent(
+                                strings = strings,
+                                filteredDocs = filteredDocs
+                            )
+                        }
                     }
 
                     3 -> {
-                        WorkspaceKpiStrip(
-                            strings = strings,
-                            openCount = comms.size,
-                            doneCount = comms.count { it.direction == "OUTBOUND" }
-                        )
-
-                        WorkspaceCommsList(
-                            strings = strings,
-                            filteredComms = filteredComms
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Button(
-                                        onClick = { openDocumentLauncher.launch(arrayOf("*/*")) },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("pick_drive_document_button")
-                                    ) {
-                                        Icon(Icons.Filled.AttachFile, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(strings.attachFromDrive, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                    OutlinedButton(
-                                        onClick = { showCreateDocumentDialog = true },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .heightIn(min = 48.dp)
-                                            .testTag("link_drive_url_button")
-                                    ) {
-                                        Icon(Icons.Filled.CloudQueue, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text(strings.linkGoogleDrive, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    }
-                                }
-                            }
-                        }
-
-                        if (filteredDocs.isEmpty()) {
-                            item { EmptyListCard(strings.emptyWorkspaceHint) }
-                        } else {
-                            items(filteredDocs, key = { it.id }) { doc ->
-                                BentoCard(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(doc.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                            Text(
-                                                text = "${doc.clientName} â€¢ ${doc.category} â€¢ ${doc.sourceType}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                        Switch(
-                                            checked = doc.sharedWithClient,
-                                            onCheckedChange = { onToggleDocumentShare(doc) }
-                                        )
-                                    }
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        if (doc.driveUrl.isNotBlank()) {
-                                            AssistChip(
-                                                onClick = {
-                                                    try {
-                                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(doc.driveUrl)).apply {
-                                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                        }
-                                                        context.startActivity(intent)
-                                                    } catch (_: Exception) {
-                                                        onPostMessage(doc.driveUrl)
-                                                    }
-                                                },
-                                                label = { Text(strings.openDriveFile) },
-                                                leadingIcon = {
-                                                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                                                },
-                                                modifier = Modifier.heightIn(min = 48.dp)
-                                            )
-                                        } else {
-                                            Spacer(Modifier.width(1.dp))
-                                        }
-                                        IconButton(
-                                            onClick = { onDeleteDocument(doc.id) },
-                                            modifier = Modifier.size(48.dp)
-                                        ) {
-                                            Icon(Icons.Filled.Delete, contentDescription = strings.deleteLabel, tint = MaterialTheme.colorScheme.error)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    else -> {
-                        // Communications Bento KPI Strip
                         item {
-                            BentoPairRow { leftMod, rightMod ->
-                                BentoStatTile(
-                                    title = strings.tabComms,
-                                    value = comms.size.toString(),
-                                    icon = Icons.Filled.Forum,
-                                    accent = MaterialTheme.colorScheme.primary,
-                                    modifier = leftMod
-                                )
-                                BentoStatTile(
-                                    title = strings.channelLabel,
-                                    value = comms.map { it.channel }.distinct().size.toString(),
-                                    icon = Icons.Filled.Phone,
-                                    accent = Emerald500,
-                                    modifier = rightMod
-                                )
-                            }
+                            WorkspaceKpiStrip(
+                                strings = strings,
+                                openCount = comms.size,
+                                doneCount = comms.count { it.direction == "OUTBOUND" }
+                            )
                         }
-
-                        if (filteredComms.isEmpty()) {
-                            item { EmptyListCard(strings.emptyWorkspaceHint) }
-                        } else {
-                            items(filteredComms, key = { it.id }) { comm ->
-                                BentoCard(modifier = Modifier.fillMaxWidth()) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                                            Icon(Icons.Filled.Forum, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(
-                                                text = if (comm.staffName.isNotBlank()) "${comm.staffName} <-> ${comm.clientName}" else comm.clientName,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = MaterialTheme.colorScheme.primary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        StatusBadge("${comm.channel}/${comm.direction}")
-                                    }
-
-                                    Row(
-                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        if (comm.departmentName.isNotBlank()) {
-                                            Surface(color = Sky600.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
-                                                Text(
-                                                    text = comm.departmentName,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Sky600,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                        if (comm.requestTitle.isNotBlank()) {
-                                            Surface(color = Amber500.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
-                                                Text(
-                                                    text = "${strings.linkedRequestLabel}: ${comm.requestTitle}",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = Amber500,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Text(comm.subject, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                    Text(comm.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.End,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                prefillCommRequest = null
-                                                editingComm = comm
-                                                showCommSheet = true
-                                            },
-                                            modifier = Modifier
-                                                .heightIn(min = 48.dp)
-                                                .testTag("edit_comm_${comm.id}")
-                                        ) {
-                                            Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(strings.editLabel)
-                                        }
-                                        Spacer(Modifier.width(8.dp))
-                                        IconButton(
-                                            onClick = { deletingComm = comm },
-                                            modifier = Modifier
-                                                .size(48.dp)
-                                                .testTag("delete_comm_${comm.id}")
-                                        ) {
-                                            Icon(Icons.Filled.Delete, contentDescription = strings.deleteLabel, tint = MaterialTheme.colorScheme.error)
-                                        }
-                                    }
-                                }
-                            }
+                        item {
+                            WorkspaceCommsListContent(
+                                strings = strings,
+                                filteredComms = filteredComms
+                            )
                         }
                     }
                 }
             }
+
+            if (showRequestSheet) {
+                RequestFormSheet(
+                    strings = strings,
+                    initial = editingRequest,
+                    clients = clients,
+                    staffMembers = staffList,
+                    departments = deptList,
+                    onDismiss = {
+                        showRequestSheet = false
+                        editingRequest = null
+                    },
+                    onSave = { saved ->
+                        if (editingRequest == null) onCreateRequest(saved) else onUpdateRequest(saved)
+                        showRequestSheet = false
+                        editingRequest = null
+                    }
+                )
+            }
+
+            deletingRequest?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { deletingRequest = null },
+                    title = { Text(strings.deleteLabel) },
+                    text = { Text("${strings.confirmDeleteRequest}\n\n${target.title} (${target.clientName})") },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                onDeleteRequest(target.id)
+                                deletingRequest = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(strings.deleteLabel)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deletingRequest = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(strings.cancelLabel)
+                        }
+                    }
+                )
+            }
+
+            if (showCreateDeadlineDialog) {
+                CreateDeadlineDialog(
+                    strings = strings,
+                    clients = clients,
+                    onDismiss = { showCreateDeadlineDialog = false },
+                    onSave = {
+                        onCreateDeadline(it)
+                        showCreateDeadlineDialog = false
+                    }
+                )
+            }
+
+            if (showCreateDocumentDialog) {
+                CreateDriveDocDialog(
+                    strings = strings,
+                    clients = clients,
+                    onDismiss = { showCreateDocumentDialog = false },
+                    onSave = {
+                        onCreateDocument(it)
+                        showCreateDocumentDialog = false
+                    }
+                )
+            }
+
+            if (showCommSheet) {
+                CommunicationFormSheet(
+                    strings = strings,
+                    initial = editingComm,
+                    prefillRequest = prefillCommRequest,
+                    clients = clients,
+                    staffMembers = staffList,
+                    departments = deptList,
+                    requests = requests,
+                    onDismiss = {
+                        showCommSheet = false
+                        editingComm = null
+                        prefillCommRequest = null
+                    },
+                    onSave = { saved ->
+                        if (editingComm == null) onCreateCommunication(saved) else onUpdateCommunication(saved)
+                        showCommSheet = false
+                        editingComm = null
+                        prefillCommRequest = null
+                    }
+                )
+            }
+
+            deletingComm?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { deletingComm = null },
+                    title = { Text(strings.deleteLabel) },
+                    text = { Text("${strings.confirmDeleteCommunication}\n\n${target.subject}") },
+                    confirmButton = {
+                        Button(
+                            onClick = {
+                                onDeleteCommunication(target.id)
+                                deletingComm = null
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text(strings.deleteLabel)
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { deletingComm = null }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text(strings.cancelLabel)
+                        }
+                    }
+                )
+            }
         }
-    }
-
-    if (showRequestSheet) {
-        RequestFormSheet(
-            strings = strings,
-            initial = editingRequest,
-            clients = clients,
-            staffMembers = staffList,
-            departments = deptList,
-            onDismiss = {
-                showRequestSheet = false
-                editingRequest = null
-            },
-            onSave = { saved ->
-                if (editingRequest == null) onCreateRequest(saved) else onUpdateRequest(saved)
-                showRequestSheet = false
-                editingRequest = null
-            }
-        )
-    }
-
-    deletingRequest?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deletingRequest = null },
-            title = { Text(strings.deleteLabel) },
-            text = { Text("${strings.confirmDeleteRequest}\n\n${target.title} (${target.clientName})") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteRequest(target.id)
-                        deletingRequest = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(strings.deleteLabel)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingRequest = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(strings.cancelLabel)
-                }
-            }
-        )
-    }
-
-    if (showCreateDeadlineDialog) {
-        CreateDeadlineDialog(
-            strings = strings,
-            clients = clients,
-            onDismiss = { showCreateDeadlineDialog = false },
-            onSave = {
-                onCreateDeadline(it)
-                showCreateDeadlineDialog = false
-            }
-        )
-    }
-
-    if (showCreateDocumentDialog) {
-        CreateDriveDocDialog(
-            strings = strings,
-            clients = clients,
-            onDismiss = { showCreateDocumentDialog = false },
-            onSave = {
-                onCreateDocument(it)
-                showCreateDocumentDialog = false
-            }
-        )
-    }
-
-    if (showCommSheet) {
-        CommunicationFormSheet(
-            strings = strings,
-            initial = editingComm,
-            prefillRequest = prefillCommRequest,
-            clients = clients,
-            staffMembers = staffList,
-            departments = deptList,
-            requests = requests,
-            onDismiss = {
-                showCommSheet = false
-                editingComm = null
-                prefillCommRequest = null
-            },
-            onSave = { saved ->
-                if (editingComm == null) onCreateCommunication(saved) else onUpdateCommunication(saved)
-                showCommSheet = false
-                editingComm = null
-                prefillCommRequest = null
-            }
-        )
-    }
-
-    deletingComm?.let { target ->
-        AlertDialog(
-            onDismissRequest = { deletingComm = null },
-            title = { Text(strings.deleteLabel) },
-            text = { Text("${strings.confirmDeleteCommunication}\n\n${target.subject}") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        onDeleteCommunication(target.id)
-                        deletingComm = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) {
-                    Text(strings.deleteLabel)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deletingComm = null }, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(strings.cancelLabel)
-                }
-            }
-        )
     }
 }
 
@@ -788,7 +599,7 @@ private fun RegisteredClientDropdownSelector(
                         val info = listOfNotNull(
                             selectedClient.companyName.takeIf { it.isNotBlank() },
                             cnpjFormatted.takeIf { it.isNotBlank() }
-                        ).joinToString(" â€¢ ")
+                        ).joinToString(" \u2022 ")
                         Text(info, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -813,7 +624,7 @@ private fun RegisteredClientDropdownSelector(
                     if (cli.companyName.isNotBlank() && cli.companyName != primaryLabel) add(cli.companyName)
                     if (cnpjFormatted.isNotBlank()) add(cnpjFormatted)
                     if (!cli.active) add(strings.clientInactiveLabel)
-                }.joinToString(" â€¢ ")
+                }.joinToString(" \u2022 ")
 
                 DropdownMenuItem(
                     text = {
@@ -886,7 +697,7 @@ private fun CreateDeadlineDialog(
                 OutlinedTextField(
                     value = daysUntil,
                     onValueChange = { daysUntil = it.filter { c -> c.isDigit() || c == '-' } },
-                    label = { Text("Dias atÃ© vencimento") },
+                    label = { Text("Dias at\u00e9 vencimento") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true
                 )
@@ -1005,5 +816,3 @@ private fun CreateDriveDocDialog(
         }
     )
 }
-
-

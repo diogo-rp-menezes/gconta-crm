@@ -58,7 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -530,7 +530,7 @@ fun EmptyListCard(hint: String) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(Icons.Filled.FolderShared, contentDescription = null, modifier = Modifier.size(48.dp))
-            Spacer(Modifier.height(8.dp))
+            Spacer(modifier = Modifier.heightIn(min = 8.dp))
             Text(text = hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
@@ -552,6 +552,6 @@ fun StatusBadge(status: String) {
     FilterChip(
         selected = true,
         onClick = {},
-        label = { Text(label, style = androidx.compose.material3.TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color)) }
+        label = { Text(label, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color)) }
     )
 }
