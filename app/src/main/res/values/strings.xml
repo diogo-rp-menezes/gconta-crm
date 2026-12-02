@@ -210,7 +210,7 @@
     <string name="clients_search_hint">Buscar clientes...</string>
     <string name="client_section_address">Endereço Fiscal</string>
     <string name="client_section_sped">SPED / EFD / DCTFWeb</string>
-    <string name="client_section_esocial">eSocial & Certificado</string>
+    <string name="client_section_esocial">eSocial &amp; Certificado</string>
     <string name="natureza_juridica_label">Natureza Jurídica</string>
     <string name="cnae_principal_label">CNAE Principal</string>
     <string name="inscricao_estadual_label">Inscrição Estadual</string>
