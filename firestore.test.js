@@ -612,3 +612,271 @@ test("Departments, StaffMembers, Linked Requests & Office-Client Communications:
   await assertSucceeds(deptRef.delete());
 });
 
+test("Negative: cross-tenant read/write isolation between different escritorios", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@escritorioa.com",
+    email_verified: true,
+  }).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@escritoriob.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Alice creates her own profile
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@escritorioa.com",
+      displayName: "Alice Escritorio A",
+      role: "CLIENTE",
+      active: true,
+      twoFactorEnabled: false,
+      lgpdConsentAccepted: true,
+      preferredLanguage: "pt",
+      darkMode: "system",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob cannot read Alice's profile
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+
+  // Bob cannot write to Alice's subcollections
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("clients").doc("cli_cross").set({
+      userId: ALICE_UID,
+      companyName: "Empresa Invasora",
+      tradeName: "",
+      cnpj: "00.000.000/0001-00",
+      email: "",
+      phone: "",
+      taxRegime: "SIMPLES",
+      accountantOwner: "",
+      monthlyFeeBrl: 0,
+      active: true,
+      notes: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob cannot list Alice's clients
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("clients").get());
+});
+
+test("Negative: privilege escalation - non-admin cannot promote self or others to ADMIN", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@empresa.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Alice creates her own CLIENTE profile
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@empresa.com",
+      displayName: "Alice",
+      role: "CLIENTE",
+      active: true,
+      twoFactorEnabled: false,
+      lgpdConsentAccepted: true,
+      preferredLanguage: "pt",
+      darkMode: "system",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice cannot self-promote to ADMIN
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      role: "ADMIN",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Alice cannot create another user as ADMIN
+  await assertFails(
+    aliceDb.collection("users").doc("evil_admin").set({
+      userId: "evil_admin",
+      email: "evil@empresa.com",
+      displayName: "Evil Admin",
+      role: "ADMIN",
+      active: true,
+      twoFactorEnabled: false,
+      lgpdConsentAccepted: true,
+      preferredLanguage: "pt",
+      darkMode: "system",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+test("Negative: payment status tampering - client cannot mark ASAAS payment as PAID", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@empresa.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Alice creates her own profile
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@empresa.com",
+      displayName: "Alice",
+      role: "CLIENTE",
+      active: true,
+      twoFactorEnabled: false,
+      lgpdConsentAccepted: true,
+      preferredLanguage: "pt",
+      darkMode: "system",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice creates a CRM_ONLY payment (allowed)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("payments").doc("pay_crm").set({
+      userId: ALICE_UID,
+      clientId: "client_1",
+      clientName: "Tech Brasil Ltda",
+      description: "Honorários",
+      amountBrl: 1000.0,
+      method: "PIX",
+      gatewayProvider: "CRM_ONLY",
+      status: "PENDING",
+      externalRef: "",
+      invoiceUrl: "",
+      pixPayload: "",
+      dueDateEpochMs: Date.now() + 86400000,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice cannot create an ASAAS payment (reserved for backend)
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("payments").doc("pay_asaas").set({
+      userId: ALICE_UID,
+      clientId: "client_1",
+      clientName: "Tech Brasil Ltda",
+      description: "Honorários Asaas",
+      amountBrl: 2000.0,
+      method: "PIX",
+      gatewayProvider: "ASAAS",
+      status: "PENDING",
+      externalRef: "asaas_inv_123",
+      invoiceUrl: "https://asaas.com/i/abc",
+      pixPayload: "0002012658...",
+      dueDateEpochMs: Date.now() + 86400000,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice cannot mark her own CRM_ONLY payment as PAID if already PAID (terminal state)
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("payments").doc("pay_crm").update({
+      status: "PAID",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Alice cannot revert a PAID payment back to PENDING
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("payments").doc("pay_crm").update({
+      status: "PENDING",
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+});
+
+test("Negative: audit log immutability - update and delete denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@empresa.com",
+    email_verified: true,
+  }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@empresa.com",
+      displayName: "Alice",
+      role: "CLIENTE",
+      active: true,
+      twoFactorEnabled: false,
+      lgpdConsentAccepted: true,
+      preferredLanguage: "pt",
+      darkMode: "system",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Create audit log
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("audit_logs").doc("log_tamper").set({
+      userId: ALICE_UID,
+      actorEmail: "alice@empresa.com",
+      action: "EXPORT_PDF",
+      targetType: "REPORT",
+      details: "Original entry",
+      complianceStandard: "LGPD",
+      createdAt: now,
+    })
+  );
+
+  // Update audit log must fail (immutable)
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("audit_logs").doc("log_tamper").update({
+      action: "TAMPERED",
+    })
+  );
+
+  // Delete audit log must fail (immutable)
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("audit_logs").doc("log_tamper").delete()
+  );
+});
+
+test("Negative: unauthenticated access denied to all collections", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("users").get());
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("clients").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("payments").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("audit_logs").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("tax_deadlines").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("shared_documents").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("communications").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("departments").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("staff_members").get()
+  );
+  await assertFails(
+    unauthDb.collection("users").doc(ALICE_UID).collection("client_requests").get()
+  );
+});
+

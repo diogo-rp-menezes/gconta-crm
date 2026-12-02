@@ -8,11 +8,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "br.com.gconta.crm"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.aistudio.gcontacrm.xkpvqm"
+    applicationId = "br.com.gconta.crm"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

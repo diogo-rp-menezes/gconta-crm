@@ -28,26 +28,38 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isActiveOwner(userId) {
-      return isOwner(userId) &&
-             exists(/databases/$(database)/documents/users/$(userId)) &&
-             get(/databases/$(database)/documents/users/$(userId)).data.active == true;
+    // --- Custom Claims (reduz chamadas get() ao Firestore) ---
+    // Espera-se que o Firebase Auth defina os seguintes custom claims:
+    //   role: "ADMIN" | "CONTADOR" | "ASSISTENTE" | "CLIENTE"
+    //   escritorioId: string (ID do escritório/tenant)
+    function getRole() {
+      return request.auth.token.role;
+    }
+
+    function getEscritorioId() {
+      return request.auth.token.escritorioId;
+    }
+
+    function hasRole(role) {
+      return isSignedIn() && getRole() == role;
+    }
+
+    function hasAnyRole(roles) {
+      return isSignedIn() && roles.hasAny([getRole()]);
+    }
+
+    function isAdmin() {
+      return hasRole("ADMIN") || hasRole("CONTADOR");
     }
 
     function isBootstrappedAdmin() {
       return isSignedIn() &&
              request.auth.token.email == 'diretoria@gcontadf.com' &&
-             request.auth.token.email_verified == true &&
-             (!exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
-              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true);
+             request.auth.token.email_verified == true;
     }
 
-    function isAdmin() {
-      return isBootstrappedAdmin() ||
-             (isSignedIn() &&
-              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true &&
-              exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    function isActiveOwner(userId) {
+      return isOwner(userId) && hasAnyRole(["ADMIN", "CONTADOR", "ASSISTENTE", "CLIENTE"]);
     }
 
     function isValidTimestamp(ts) {
