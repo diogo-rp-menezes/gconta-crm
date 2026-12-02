@@ -1,0 +1,6 @@
+{
+  "name": "GConta CRM",
+  "description": "CRM para escritório de contabilidade com gestão de solicitações, prazos fiscais, documentos, atendimento automatizado 24h, pagamentos, auditoria LGPD/GDPR e relatórios.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

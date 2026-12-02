@@ -1,0 +1,476 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core identity and validation primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isActiveOwner(userId) {
+      return isOwner(userId) &&
+             exists(/databases/$(database)/documents/users/$(userId)) &&
+             get(/databases/$(database)/documents/users/$(userId)).data.active == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'diretoria@gcontadf.com' &&
+             request.auth.token.email_verified == true &&
+             (!exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true);
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() &&
+              exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.active == true &&
+              exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    // --- Entity Validation Helpers ---
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             data.role in ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'CLIENT'] &&
+             data.active is bool &&
+             data.twoFactorEnabled is bool &&
+             (!('totpSecret' in data) || (data.totpSecret is string && data.totpSecret.size() <= 128)) &&
+             data.lgpdConsentAccepted is bool &&
+             data.preferredLanguage in ['pt', 'en', 'es'] &&
+             data.darkMode in ['system', 'light', 'dark'];
+    }
+
+    function isValidAdminEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+             data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 150;
+    }
+
+    function isValidClientRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+             data.tradeName is string && data.tradeName.size() <= 120 &&
+             data.cnpj is string && data.cnpj.size() <= 20 &&
+             data.email is string && data.email.size() <= 150 &&
+             data.phone is string && data.phone.size() <= 40 &&
+             data.taxRegime in ['SIMPLES', 'PRESUMIDO', 'REAL', 'MEI'] &&
+             data.accountantOwner is string && data.accountantOwner.size() <= 100 &&
+             data.monthlyFeeBrl is number && data.monthlyFeeBrl >= 0 &&
+             data.active is bool &&
+             data.notes is string && data.notes.size() <= 500 &&
+             (!('naturezaJuridica' in data) || (data.naturezaJuridica is string && data.naturezaJuridica.size() <= 15)) &&
+             (!('cnaePrincipal' in data) || (data.cnaePrincipal is string && data.cnaePrincipal.size() <= 15)) &&
+             (!('inscricaoEstadual' in data) || (data.inscricaoEstadual is string && data.inscricaoEstadual.size() <= 30)) &&
+             (!('inscricaoMunicipal' in data) || (data.inscricaoMunicipal is string && data.inscricaoMunicipal.size() <= 30)) &&
+             (!('suframa' in data) || (data.suframa is string && data.suframa.size() <= 25)) &&
+             (!('cep' in data) || (data.cep is string && data.cep.size() <= 12)) &&
+             (!('logradouro' in data) || (data.logradouro is string && data.logradouro.size() <= 150)) &&
+             (!('numero' in data) || (data.numero is string && data.numero.size() <= 20)) &&
+             (!('complemento' in data) || (data.complemento is string && data.complemento.size() <= 60)) &&
+             (!('bairro' in data) || (data.bairro is string && data.bairro.size() <= 80)) &&
+             (!('codigoMunicipioIbge' in data) || (data.codigoMunicipioIbge is string && data.codigoMunicipioIbge.size() <= 10)) &&
+             (!('uf' in data) || (data.uf is string && (data.uf.size() == 0 || data.uf.size() == 2))) &&
+             (!('indAtivSped' in data) || data.indAtivSped in ['0', '1']) &&
+             (!('codIncTrib' in data) || data.codIncTrib in ['1', '2', '3']) &&
+             (!('perfilSped' in data) || data.perfilSped in ['A', 'B', 'C']) &&
+             (!('spedEcdObrigatorio' in data) || data.spedEcdObrigatorio is bool) &&
+             (!('spedEcfObrigatorio' in data) || data.spedEcfObrigatorio is bool) &&
+             (!('efdReinfObrigatorio' in data) || data.efdReinfObrigatorio is bool) &&
+             (!('dctfWebAtivo' in data) || data.dctfWebAtivo is bool) &&
+             (!('classTribEsocial' in data) || (data.classTribEsocial is string && data.classTribEsocial.size() <= 10)) &&
+             (!('fpasCode' in data) || (data.fpasCode is string && data.fpasCode.size() <= 10)) &&
+             (!('codigoTerceiros' in data) || (data.codigoTerceiros is string && data.codigoTerceiros.size() <= 10)) &&
+             (!('ratAliquota' in data) || (data.ratAliquota is number && data.ratAliquota >= 0 && data.ratAliquota <= 10)) &&
+             (!('fapFator' in data) || (data.fapFator is number && data.fapFator >= 0.5 && data.fapFator <= 2.0)) &&
+             (!('indDesoneracaoFolha' in data) || data.indDesoneracaoFolha is bool) &&
+             (!('certificadoTipo' in data) || data.certificadoTipo in ['A1_PFX', 'A3_TOKEN', 'PROCURACAO_ECAC', 'NENHUM']) &&
+             (!('certificadoValidade' in data) || (data.certificadoValidade is string && data.certificadoValidade.size() <= 20));
+    }
+
+    function isValidDepartmentRecord(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.code is string && data.code.size() >= 1 && data.code.size() <= 16 &&
+             data.description is string && data.description.size() <= 300 &&
+             data.managerStaffId is string && data.managerStaffId.size() <= 128 &&
+             data.managerName is string && data.managerName.size() <= 100 &&
+             data.slaHoursDefault is int && data.slaHoursDefault >= 1 && data.slaHoursDefault <= 720 &&
+             data.active is bool;
+    }
+
+    function isValidStaffMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 100 &&
+             data.email is string && data.email.size() <= 150 &&
+             data.phone is string && data.phone.size() <= 40 &&
+             data.roleTitle is string && data.roleTitle.size() >= 2 && data.roleTitle.size() <= 80 &&
+             data.crcNumber is string && data.crcNumber.size() <= 30 &&
+             data.departmentId is string && data.departmentId.size() <= 128 &&
+             data.departmentName is string && data.departmentName.size() <= 80 &&
+             data.specialty in ['TAX', 'PAYROLL', 'ACCOUNTING', 'CORPORATE', 'CONSULTING'] &&
+             data.active is bool;
+    }
+
+    function isValidClientRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100 &&
+             data.clientCnpj is string && data.clientCnpj.size() <= 20 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() <= 1000 &&
+             data.category in ['TAX', 'PAYROLL', 'ACCOUNTING', 'CORPORATE', 'CONSULTING'] &&
+             data.taxRegime in ['SIMPLES', 'PRESUMIDO', 'REAL', 'MEI'] &&
+             data.priority in ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] &&
+             data.status in ['PENDING', 'IN_PROGRESS', 'AWAITING_DOCS', 'COMPLETED'] &&
+             data.assignedTo is string && data.assignedTo.size() <= 100 &&
+             data.dueDateEpochMs is int && data.dueDateEpochMs >= 0 &&
+             (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+             (!('staffId' in data) || (data.staffId is string && data.staffId.size() <= 128)) &&
+             (!('staffName' in data) || (data.staffName is string && data.staffName.size() <= 100)) &&
+             (!('departmentId' in data) || (data.departmentId is string && data.departmentId.size() <= 128)) &&
+             (!('departmentName' in data) || (data.departmentName is string && data.departmentName.size() <= 80)) &&
+             (!('resolutionNotes' in data) || (data.resolutionNotes is string && data.resolutionNotes.size() <= 1000));
+    }
+
+    function isValidTaxDeadline(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100 &&
+             data.obligationCode is string && data.obligationCode.size() >= 2 && data.obligationCode.size() <= 30 &&
+             data.description is string && data.description.size() <= 500 &&
+             data.dueDateEpochMs is int && data.dueDateEpochMs > 0 &&
+             data.amountBrl is number && data.amountBrl >= 0 &&
+             data.status in ['UPCOMING', 'URGENT', 'OVERDUE', 'FILED'] &&
+             data.alertSent is bool;
+    }
+
+    function isValidSharedDocument(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+             data.category in ['FISCAL', 'BALANCETE', 'CONTRATO', 'FOLHA', 'COMPROVANTE'] &&
+             data.sourceType in ['GOOGLE_DRIVE', 'LOCAL_ATTACHMENT', 'SYSTEM_EXPORT'] &&
+             data.driveFileId is string && data.driveFileId.size() <= 200 &&
+             data.driveUrl is string && data.driveUrl.size() <= 500 &&
+             data.mimeType is string && data.mimeType.size() <= 100 &&
+             data.fileSizeBytes is int && data.fileSizeBytes >= 0 &&
+             data.sharedWithClient is bool;
+    }
+
+    function isValidCommunicationLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100 &&
+             data.channel in ['EMAIL', 'WHATSAPP', 'PHONE', 'PORTAL', 'SYSTEM_ALERT'] &&
+             data.direction in ['INBOUND', 'OUTBOUND', 'INTERNAL'] &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 150 &&
+             data.summary is string && data.summary.size() >= 2 && data.summary.size() <= 1500 &&
+             data.requestId is string && data.requestId.size() <= 128 &&
+             (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+             (!('staffId' in data) || (data.staffId is string && data.staffId.size() <= 128)) &&
+             (!('staffName' in data) || (data.staffName is string && data.staffName.size() <= 100)) &&
+             (!('departmentId' in data) || (data.departmentId is string && data.departmentId.size() <= 128)) &&
+             (!('departmentName' in data) || (data.departmentName is string && data.departmentName.size() <= 80)) &&
+             (!('requestTitle' in data) || (data.requestTitle is string && data.requestTitle.size() <= 150));
+    }
+
+    function isValidPaymentTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('clientId' in data) || (data.clientId is string && data.clientId.size() <= 128)) &&
+             data.clientName is string && data.clientName.size() >= 2 && data.clientName.size() <= 100 &&
+             data.description is string && data.description.size() >= 2 && data.description.size() <= 200 &&
+             data.amountBrl is number && data.amountBrl > 0 &&
+             data.method in ['PIX', 'BOLETO', 'CREDIT_CARD', 'TRANSFER'] &&
+             data.gatewayProvider in ['ASAAS', 'STRIPE', 'MERCADO_PAGO', 'PIX_DIRECT', 'CRM_ONLY'] &&
+             data.status in ['PENDING', 'PAID', 'OVERDUE', 'CANCELLED'] &&
+             data.externalRef is string && data.externalRef.size() <= 150 &&
+             (!('invoiceUrl' in data) || (data.invoiceUrl is string && data.invoiceUrl.size() <= 500)) &&
+             data.pixPayload is string && data.pixPayload.size() <= 500 &&
+             data.dueDateEpochMs is int && data.dueDateEpochMs >= 0;
+    }
+
+    function isValidAuditLog(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.actorEmail is string && data.actorEmail.size() >= 2 && data.actorEmail.size() <= 150 &&
+             data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+             data.targetType is string && data.targetType.size() >= 2 && data.targetType.size() <= 60 &&
+             data.details is string && data.details.size() <= 500 &&
+             data.complianceStandard in ['LGPD', 'GDPR', 'SECURITY'];
+    }
+
+    // --- Collection Rules ---
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) &&
+                       isAdmin() &&
+                       incoming().userId == adminId &&
+                       incoming().keys().hasAll(['userId', 'email', 'grantedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'grantedBy', 'createdAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidAdminEntry(incoming());
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin() && adminId != request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().userId == request.auth.uid &&
+                         (incoming().role == 'CLIENT' || (incoming().role == 'ADMIN' && isBootstrappedAdmin())) &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'active', 'twoFactorEnabled', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'active', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
+                       isValidTimestamp(incoming().createdAt) &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().email == existing().email &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       (
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName', 'updatedAt'])) ||
+                         (isActiveOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'updatedAt']))
+                       );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
+
+      match /clients/{clientId} {
+        allow get: if isValidId(userId) && isValidId(clientId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(clientId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'companyName', 'tradeName', 'cnpj', 'email', 'phone', 'taxRegime', 'accountantOwner', 'monthlyFeeBrl', 'active', 'notes', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'companyName', 'tradeName', 'cnpj',
+                           'naturezaJuridica', 'cnaePrincipal', 'inscricaoEstadual', 'inscricaoMunicipal', 'suframa',
+                           'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'codigoMunicipioIbge', 'uf',
+                           'email', 'phone', 'taxRegime',
+                           'indAtivSped', 'codIncTrib', 'perfilSped', 'spedEcdObrigatorio', 'spedEcfObrigatorio', 'efdReinfObrigatorio', 'dctfWebAtivo',
+                           'classTribEsocial', 'fpasCode', 'codigoTerceiros', 'ratAliquota', 'fapFator', 'indDesoneracaoFolha',
+                           'certificadoTipo', 'certificadoValidade',
+                           'accountantOwner', 'monthlyFeeBrl', 'active', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidClientRecord(incoming());
+        allow update: if isValidId(userId) && isValidId(clientId) &&
+                         isValidClientRecord(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (isActiveOwner(userId) || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'companyName', 'tradeName', 'cnpj',
+                           'naturezaJuridica', 'cnaePrincipal', 'inscricaoEstadual', 'inscricaoMunicipal', 'suframa',
+                           'cep', 'logradouro', 'numero', 'complemento', 'bairro', 'codigoMunicipioIbge', 'uf',
+                           'email', 'phone', 'taxRegime',
+                           'indAtivSped', 'codIncTrib', 'perfilSped', 'spedEcdObrigatorio', 'spedEcfObrigatorio', 'efdReinfObrigatorio', 'dctfWebAtivo',
+                           'classTribEsocial', 'fpasCode', 'codigoTerceiros', 'ratAliquota', 'fapFator', 'indDesoneracaoFolha',
+                           'certificadoTipo', 'certificadoValidade',
+                           'accountantOwner', 'monthlyFeeBrl', 'active', 'notes', 'updatedAt'
+                         ]);
+        allow delete: if isValidId(userId) && isValidId(clientId) && (isActiveOwner(userId) || isAdmin());
+      }
+
+      match /departments/{deptId} {
+        allow get: if isValidId(userId) && isValidId(deptId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(deptId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'name', 'code', 'description', 'managerStaffId', 'managerName', 'slaHoursDefault', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'name', 'code', 'description', 'managerStaffId', 'managerName', 'slaHoursDefault', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidDepartmentRecord(incoming());
+        allow update: if isValidId(userId) && isValidId(deptId) &&
+                         isValidDepartmentRecord(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (isActiveOwner(userId) || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['name', 'code', 'description', 'managerStaffId', 'managerName', 'slaHoursDefault', 'active', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(deptId) && (isActiveOwner(userId) || isAdmin());
+      }
+
+      match /staff_members/{staffId} {
+        allow get: if isValidId(userId) && isValidId(staffId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(staffId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'fullName', 'email', 'phone', 'roleTitle', 'crcNumber', 'departmentId', 'departmentName', 'specialty', 'active', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'fullName', 'email', 'phone', 'roleTitle', 'crcNumber', 'departmentId', 'departmentName', 'specialty', 'active', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidStaffMember(incoming());
+        allow update: if isValidId(userId) && isValidId(staffId) &&
+                         isValidStaffMember(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (isActiveOwner(userId) || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phone', 'roleTitle', 'crcNumber', 'departmentId', 'departmentName', 'specialty', 'active', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(staffId) && (isActiveOwner(userId) || isAdmin());
+      }
+
+      match /client_requests/{requestId} {
+        allow get: if isValidId(userId) && isValidId(requestId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(requestId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'clientName', 'clientCnpj', 'title', 'description', 'category', 'taxRegime', 'priority', 'status', 'assignedTo', 'dueDateEpochMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'clientId', 'clientName', 'clientCnpj', 'title', 'description', 'category', 'taxRegime', 'priority', 'status', 'assignedTo', 'staffId', 'staffName', 'departmentId', 'departmentName', 'resolutionNotes', 'dueDateEpochMs', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidClientRequest(incoming());
+        allow update: if isValidId(userId) && isValidId(requestId) &&
+                         isValidClientRequest(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'clientName', 'clientCnpj', 'title', 'description', 'category', 'taxRegime', 'priority', 'status', 'assignedTo', 'staffId', 'staffName', 'departmentId', 'departmentName', 'resolutionNotes', 'dueDateEpochMs', 'updatedAt'])) ||
+                           (isActiveOwner(userId) && existing().status != 'COMPLETED' && incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'clientName', 'clientCnpj', 'title', 'description', 'category', 'taxRegime', 'priority', 'status', 'assignedTo', 'staffId', 'staffName', 'departmentId', 'departmentName', 'resolutionNotes', 'dueDateEpochMs', 'updatedAt']))
+                         );
+        allow delete: if isValidId(userId) && isValidId(requestId) && (isActiveOwner(userId) || isAdmin());
+      }
+
+      match /tax_deadlines/{deadlineId} {
+        allow get: if isValidId(userId) && isValidId(deadlineId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(deadlineId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'clientName', 'obligationCode', 'description', 'dueDateEpochMs', 'amountBrl', 'status', 'alertSent', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'clientName', 'obligationCode', 'description', 'dueDateEpochMs', 'amountBrl', 'status', 'alertSent', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidTaxDeadline(incoming());
+        allow update: if isValidId(userId) && isValidId(deadlineId) &&
+                         isValidTaxDeadline(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (isActiveOwner(userId) || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['clientName', 'obligationCode', 'description', 'dueDateEpochMs', 'amountBrl', 'status', 'alertSent', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(deadlineId) && (isActiveOwner(userId) || isAdmin());
+      }
+
+      match /shared_documents/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(docId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'clientName', 'title', 'category', 'sourceType', 'driveFileId', 'driveUrl', 'mimeType', 'fileSizeBytes', 'sharedWithClient', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'clientName', 'title', 'category', 'sourceType', 'driveFileId', 'driveUrl', 'mimeType', 'fileSizeBytes', 'sharedWithClient', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidSharedDocument(incoming());
+        allow update: if isValidId(userId) && isValidId(docId) &&
+                         isValidSharedDocument(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (isActiveOwner(userId) || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'driveFileId', 'driveUrl', 'sharedWithClient', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && (isActiveOwner(userId) || isAdmin());
+      }
+
+      match /communications/{commId} {
+        allow get: if isValidId(userId) && isValidId(commId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(commId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'clientName', 'channel', 'direction', 'subject', 'summary', 'requestId', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'clientId', 'clientName', 'staffId', 'staffName', 'departmentId', 'departmentName', 'channel', 'direction', 'subject', 'summary', 'requestId', 'requestTitle', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidCommunicationLog(incoming());
+        allow update: if isValidId(userId) && isValidId(commId) &&
+                         isValidCommunicationLog(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (isActiveOwner(userId) || isAdmin()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'clientName', 'staffId', 'staffName', 'departmentId', 'departmentName', 'channel', 'direction', 'subject', 'summary', 'requestId', 'requestTitle', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(commId) && (isActiveOwner(userId) || isAdmin());
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isValidId(userId) && isValidId(paymentId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(paymentId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().gatewayProvider != 'ASAAS' &&
+                         incoming().keys().hasAll(['userId', 'clientName', 'description', 'amountBrl', 'method', 'gatewayProvider', 'status', 'externalRef', 'pixPayload', 'dueDateEpochMs', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'clientId', 'clientName', 'description', 'amountBrl', 'method', 'gatewayProvider', 'status', 'externalRef', 'invoiceUrl', 'pixPayload', 'dueDateEpochMs', 'createdAt', 'updatedAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPaymentTransaction(incoming());
+        allow update: if isValidId(userId) && isValidId(paymentId) &&
+                         isValidPaymentTransaction(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (
+                           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'externalRef', 'pixPayload', 'updatedAt'])) ||
+                           (isActiveOwner(userId) && existing().gatewayProvider != 'ASAAS' && existing().status != 'PAID' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'externalRef', 'pixPayload', 'updatedAt']))
+                         );
+        allow delete: if isValidId(userId) && isValidId(paymentId) && (isActiveOwner(userId) || isAdmin());
+      }
+
+      match /audit_logs/{logId} {
+        allow get: if isValidId(userId) && isValidId(logId) && (isActiveOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isActiveOwner(userId) || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(logId) &&
+                         isActiveOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'actorEmail', 'action', 'targetType', 'details', 'complianceStandard', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'actorEmail', 'action', 'targetType', 'details', 'complianceStandard', 'createdAt']) &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidAuditLog(incoming());
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(logId) && (isActiveOwner(userId) || isBootstrappedAdmin());
+      }
+    }
+  }
+}

@@ -1,0 +1,531 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.core.AppStrings
+import com.example.core.signOut
+import com.example.data.model.UiState
+import com.example.ui.components.BentoCard
+import com.example.ui.viewmodel.AiSupportViewModel
+import com.example.ui.viewmodel.CrmViewModel
+import kotlinx.coroutines.launch
+
+private data class NavDestination(
+    val id: Int,
+    val label: String,
+    val drawerSubtitle: String,
+    val icon: ImageVector,
+    val tag: String,
+    val badgeText: String? = null
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MainShellScreen(
+    strings: AppStrings,
+    crmViewModel: CrmViewModel,
+    onSignedOut: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val aiViewModel: AiSupportViewModel = viewModel(key = "ai_${crmViewModel.currentUserId}")
+
+    val profileState by crmViewModel.userProfile.collectAsStateWithLifecycle()
+    val firebaseMfaEnabled by crmViewModel.twoFactorEnabled.collectAsStateWithLifecycle()
+    val totpEnrollment by crmViewModel.totpEnrollment.collectAsStateWithLifecycle()
+    val paymentGatewayConfigured by crmViewModel.paymentGatewayConfigured.collectAsStateWithLifecycle()
+    val clientsState by crmViewModel.clients.collectAsStateWithLifecycle()
+    val departmentsState by crmViewModel.departments.collectAsStateWithLifecycle()
+    val staffState by crmViewModel.staffMembers.collectAsStateWithLifecycle()
+    val requestsState by crmViewModel.requests.collectAsStateWithLifecycle()
+    val deadlinesState by crmViewModel.deadlines.collectAsStateWithLifecycle()
+    val documentsState by crmViewModel.documents.collectAsStateWithLifecycle()
+    val commsState by crmViewModel.communications.collectAsStateWithLifecycle()
+    val paymentsState by crmViewModel.payments.collectAsStateWithLifecycle()
+    val auditLogsState by crmViewModel.auditLogs.collectAsStateWithLifecycle()
+    val adminUsersState by crmViewModel.adminUsers.collectAsStateWithLifecycle()
+    val currentLang by crmViewModel.preferredLanguage.collectAsStateWithLifecycle()
+    val currentDarkMode by crmViewModel.darkMode.collectAsStateWithLifecycle()
+    val snackbarMessage by crmViewModel.snackbarMessage.collectAsStateWithLifecycle()
+
+    val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
+    val aiBotState by aiViewModel.botState.collectAsStateWithLifecycle()
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    LaunchedEffect(snackbarMessage) {
+        val msg = snackbarMessage
+        if (!msg.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(msg)
+            crmViewModel.clearSnackbar()
+        }
+    }
+
+    val loadedProfile = (profileState as? UiState.Success)?.data
+    if (loadedProfile != null && !loadedProfile.active) {
+        AccountSuspendedScreen(
+            strings = strings,
+            userEmail = loadedProfile.email,
+            onSignOut = {
+                signOut(credentialManager, scope, onSignOutComplete = onSignedOut)
+            }
+        )
+        return
+    }
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var workspaceSubTab by remember { mutableIntStateOf(0) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    BackHandler(enabled = drawerState.isOpen || selectedTab != 0) {
+        if (drawerState.isOpen) {
+            scope.launch { drawerState.close() }
+        } else {
+            selectedTab = 0
+        }
+    }
+
+    val liveWorkspaceContext = remember(clientsState, requestsState, deadlinesState, documentsState, paymentsState) {
+        val clis = (clientsState as? UiState.Success)?.data.orEmpty()
+        val reqs = (requestsState as? UiState.Success)?.data.orEmpty()
+        val dls = (deadlinesState as? UiState.Success)?.data.orEmpty()
+        val docs = (documentsState as? UiState.Success)?.data.orEmpty()
+        val pays = (paymentsState as? UiState.Success)?.data.orEmpty()
+        val urgent = dls.filter { it.status == "URGENT" || it.status == "OVERDUE" }
+            .joinToString("; ") { "${it.obligationCode} (${it.clientName}: ${it.status})" }
+        val openReqs = reqs.count { it.status != "COMPLETED" }
+        val pendingPays = pays.count { it.status == "PENDING" || it.status == "OVERDUE" }
+        "ActiveClients=${clis.count { it.active }}/${clis.size}, OpenRequests=$openReqs/${reqs.size}, UrgentOrOverdueDeadlines=[$urgent], SharedDocs=${docs.size}, PendingInvoices=$pendingPays"
+    }
+
+    val clientsList = (clientsState as? UiState.Success)?.data.orEmpty()
+    val clientCountBadge = clientsList.count { it.active }.takeIf { it > 0 }?.toString()
+    val staffList = (staffState as? UiState.Success)?.data.orEmpty()
+    val deptList = (departmentsState as? UiState.Success)?.data.orEmpty()
+    val staffDeptBadge = if (staffList.isNotEmpty() || deptList.isNotEmpty()) "${staffList.count { it.active }}/${deptList.count { it.active }}" else null
+    val hasAdminTabAccess = loadedProfile?.role == "ADMIN" || loadedProfile?.role == "AUDITOR"
+
+    val allDestinations = listOf(
+        NavDestination(0, strings.navDashboard, strings.kpiSummary, Icons.Filled.Dashboard, "nav_dashboard"),
+        NavDestination(1, strings.navClients, strings.clientsExclusiveSubtitle, Icons.Filled.Business, "nav_clients", clientCountBadge),
+        NavDestination(2, strings.navWorkspace, "${strings.tabRequests} • ${strings.tabComms}", Icons.Filled.FolderShared, "nav_workspace"),
+        NavDestination(6, strings.navStaffDepartments, strings.staffDepartmentsSubtitle, Icons.Filled.Groups, "nav_staff_departments", staffDeptBadge),
+        NavDestination(3, strings.navPayments, strings.gatewayStatusTitle, Icons.Filled.Payments, "nav_payments"),
+        NavDestination(4, strings.navSupport, strings.aiBotSubtitle, Icons.Filled.SmartToy, "nav_support"),
+        NavDestination(5, if (hasAdminTabAccess) strings.navAdmin else strings.navSecurity, "RBAC • 2FA • LGPD", Icons.Filled.AdminPanelSettings, "nav_admin")
+    )
+
+    // Compact bottom bar uses 5 focused destinations (Painel, Clientes, Operações, Pagamentos, Admin);
+    // Equipe & Deptos and Suporte 24h are 1-tap away in the Menu Drawer, Rail, Dashboard Bento Shortcuts, and Workspace chip.
+    val compactBarDestinations = allDestinations.filter { it.id in listOf(0, 1, 2, 3, 5) }
+    val currentDest = allDestinations.firstOrNull { it.id == selectedTab } ?: allDestinations.first()
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(modifier = Modifier.width(310.dp)) {
+                Column(
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BentoCard(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "${strings.appTitle} • Escritório",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = crmViewModel.currentUserEmail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        loadedProfile?.role?.let { role ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.primary,
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = role,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                    allDestinations.forEach { dest ->
+                        val isClientsExclusive = dest.id == 1 || dest.id == 6
+                        NavigationDrawerItem(
+                            selected = selectedTab == dest.id,
+                            onClick = {
+                                selectedTab = dest.id
+                                scope.launch { drawerState.close() }
+                            },
+                            icon = { Icon(dest.icon, contentDescription = dest.label) },
+                            label = {
+                                Column {
+                                    Text(
+                                        text = dest.label,
+                                        fontWeight = if (isClientsExclusive) FontWeight.Bold else FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = dest.drawerSubtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isClientsExclusive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            },
+                            badge = dest.badgeText?.let { b ->
+                                {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text(
+                                            text = b,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            colors = if (isClientsExclusive) {
+                                NavigationDrawerItemDefaults.colors(
+                                    unselectedContainerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
+                                )
+                            } else {
+                                NavigationDrawerItemDefaults.colors()
+                            },
+                            modifier = Modifier.testTag("drawer_${dest.tag}")
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                }
+            }
+        }
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 600.dp
+
+            Scaffold(
+                contentWindowInsets = WindowInsets.safeDrawing,
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+                topBar = {
+                    TopAppBar(
+                        navigationIcon = {
+                            IconButton(
+                                onClick = { scope.launch { drawerState.open() } },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("open_menu_drawer")
+                            ) {
+                                Icon(Icons.Filled.Menu, contentDescription = strings.navClients)
+                            }
+                        },
+                        title = {
+                            Column {
+                                Text(
+                                    text = "${strings.appTitle} • Escritório",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (selectedTab == 1) "${currentDest.label} • ${strings.clientsExclusiveSubtitle}" else currentDest.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        },
+                        actions = {
+                            if (!useRail) {
+                                IconButton(
+                                    onClick = { selectedTab = 4 },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("nav_support")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SmartToy,
+                                        contentDescription = strings.navSupport,
+                                        tint = if (selectedTab == 4) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
+                            IconButton(
+                                onClick = {
+                                    val nextTheme = if (currentDarkMode == "dark") "light" else "dark"
+                                    crmViewModel.setDarkMode(nextTheme)
+                                },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("topbar_theme_toggle")
+                            ) {
+                                Icon(
+                                    imageVector = if (currentDarkMode == "dark") Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                    contentDescription = strings.themeLabel
+                                )
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        )
+                    )
+                },
+                bottomBar = {
+                    if (!useRail) {
+                        NavigationBar(windowInsets = WindowInsets.navigationBars) {
+                            compactBarDestinations.forEach { dest ->
+                                NavigationBarItem(
+                                    selected = selectedTab == dest.id,
+                                    onClick = { selectedTab = dest.id },
+                                    icon = {
+                                        if (dest.badgeText != null) {
+                                            BadgedBox(badge = { Badge { Text(dest.badgeText) } }) {
+                                                Icon(dest.icon, contentDescription = dest.label)
+                                            }
+                                        } else {
+                                            Icon(dest.icon, contentDescription = dest.label)
+                                        }
+                                    },
+                                    label = { Text(dest.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    modifier = Modifier.testTag(dest.tag)
+                                )
+                            }
+                        }
+                    }
+                }
+            ) { innerPadding ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useRail) {
+                        NavigationRail {
+                            allDestinations.forEach { dest ->
+                                NavigationRailItem(
+                                    selected = selectedTab == dest.id,
+                                    onClick = { selectedTab = dest.id },
+                                    icon = {
+                                        if (dest.badgeText != null) {
+                                            BadgedBox(badge = { Badge { Text(dest.badgeText) } }) {
+                                                Icon(dest.icon, contentDescription = dest.label)
+                                            }
+                                        } else {
+                                            Icon(dest.icon, contentDescription = dest.label)
+                                        }
+                                    },
+                                    label = { Text(dest.label, maxLines = 1) },
+                                    modifier = Modifier.testTag(dest.tag)
+                                )
+                            }
+                        }
+                    }
+
+                    when (selectedTab) {
+                        0 -> DashboardScreen(
+                            strings = strings,
+                            userEmail = crmViewModel.currentUserEmail,
+                            clientsState = clientsState,
+                            staffState = staffState,
+                            departmentsState = departmentsState,
+                            requestsState = requestsState,
+                            deadlinesState = deadlinesState,
+                            paymentsState = paymentsState,
+                            onLoadStarterTemplates = crmViewModel::loadStarterTemplates,
+                            onMarkDeadlineAlertSent = crmViewModel::markDeadlineAlertSent,
+                            onRecordExportAudit = crmViewModel::recordExportAudit,
+                            onPostMessage = crmViewModel::postMessage,
+                            onNavigateToClients = { selectedTab = 1 },
+                            onNavigateToStaffDepartments = { selectedTab = 6 },
+                            onNavigateToWorkspace = { subTab ->
+                                workspaceSubTab = subTab
+                                selectedTab = 2
+                            },
+                            onNavigateToPayments = { selectedTab = 3 },
+                            onNavigateToAdmin = { selectedTab = 5 }
+                        )
+                        1 -> ClientsScreen(
+                            strings = strings,
+                            clientsState = clientsState,
+                            onCreateClient = crmViewModel::createClient,
+                            onUpdateClient = crmViewModel::updateClient,
+                            onDeleteClient = crmViewModel::deleteClient
+                        )
+                        2 -> WorkspaceScreen(
+                            strings = strings,
+                            initialTab = workspaceSubTab,
+                            clientsState = clientsState,
+                            staffState = staffState,
+                            departmentsState = departmentsState,
+                            requestsState = requestsState,
+                            deadlinesState = deadlinesState,
+                            documentsState = documentsState,
+                            commsState = commsState,
+                            onCreateRequest = crmViewModel::createRequest,
+                            onUpdateRequest = crmViewModel::updateRequest,
+                            onAdvanceRequestStatus = crmViewModel::advanceRequestStatus,
+                            onDeleteRequest = crmViewModel::deleteRequest,
+                            onCreateDeadline = crmViewModel::createDeadline,
+                            onMarkDeadlineFiled = crmViewModel::markDeadlineFiled,
+                            onDeleteDeadline = crmViewModel::deleteDeadline,
+                            onCreateDocument = crmViewModel::createDocument,
+                            onToggleDocumentShare = crmViewModel::toggleDocumentShare,
+                            onDeleteDocument = crmViewModel::deleteDocument,
+                            onCreateCommunication = crmViewModel::createCommunication,
+                            onUpdateCommunication = crmViewModel::updateCommunication,
+                            onDeleteCommunication = crmViewModel::deleteCommunication,
+                            onNavigateToStaffDepartments = { selectedTab = 6 },
+                            onPostMessage = crmViewModel::postMessage
+                        )
+                        6 -> StaffDepartmentsScreen(
+                            strings = strings,
+                            staffState = staffState,
+                            departmentsState = departmentsState,
+                            onCreateStaff = crmViewModel::createStaffMember,
+                            onUpdateStaff = crmViewModel::updateStaffMember,
+                            onDeleteStaff = crmViewModel::deleteStaffMember,
+                            onCreateDepartment = crmViewModel::createDepartment,
+                            onUpdateDepartment = crmViewModel::updateDepartment,
+                            onDeleteDepartment = crmViewModel::deleteDepartment
+                        )
+                        3 -> PaymentsScreen(
+                            strings = strings,
+                            paymentsState = paymentsState,
+                            clients = clientsList,
+                            isGatewayConfigured = paymentGatewayConfigured,
+                            onCreatePayment = crmViewModel::createPayment,
+                            onConfirmPaid = crmViewModel::confirmPaymentPaid,
+                            onPostMessage = crmViewModel::postMessage
+                        )
+                        4 -> SupportScreen(
+                            strings = strings,
+                            messages = aiMessages,
+                            botState = aiBotState,
+                            onSendPrompt = { prompt ->
+                                aiViewModel.sendUserMessage(
+                                    prompt = prompt,
+                                    languageCode = currentLang,
+                                    workspaceContextSummary = liveWorkspaceContext
+                                )
+                            },
+                            onClearChat = aiViewModel::clearConversation,
+                            onPostMessage = crmViewModel::postMessage
+                        )
+                        else -> AdminComplianceScreen(
+                            strings = strings,
+                            currentProfileState = profileState,
+                            adminUsersState = adminUsersState,
+                            auditLogsState = auditLogsState,
+                            requestsState = requestsState,
+                            deadlinesState = deadlinesState,
+                            paymentsState = paymentsState,
+                            currentLanguage = currentLang,
+                            currentDarkMode = currentDarkMode,
+                            onLanguageChange = crmViewModel::setLanguage,
+                            onDarkModeChange = crmViewModel::setDarkMode,
+                            twoFactorEnabled = firebaseMfaEnabled,
+                            totpEnrollment = totpEnrollment,
+                            onBegin2FA = { crmViewModel.beginTwoFactorEnrollment(context, credentialManager) },
+                            onEnable2FA = crmViewModel::completeTwoFactorEnrollment,
+                            onDisable2FA = { crmViewModel.disableTwoFactor(context, credentialManager) },
+                            onUpdateLgpdConsent = crmViewModel::updateLgpdConsent,
+                            onUpdateUserRole = crmViewModel::updateUserRole,
+                            onRecordExportAudit = crmViewModel::recordExportAudit,
+                            onPostMessage = crmViewModel::postMessage,
+                            onSignOut = {
+                                signOut(credentialManager, scope, onSignOutComplete = onSignedOut)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

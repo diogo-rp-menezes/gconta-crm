@@ -1,0 +1,452 @@
+package com.example.ui.screens
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.QuestionAnswer
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.core.AppStrings
+import com.example.data.repository.BotChatMessage
+import com.example.ui.components.BentoCard
+import com.example.ui.components.BentoPairRow
+import com.example.ui.components.BentoStatTile
+import com.example.ui.theme.Emerald500
+import com.example.ui.theme.Sky600
+import com.example.ui.viewmodel.AiBotState
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SupportScreen(
+    strings: AppStrings,
+    messages: List<BotChatMessage>,
+    botState: AiBotState,
+    onSendPrompt: (String) -> Unit,
+    onClearChat: () -> Unit,
+    onPostMessage: (String) -> Unit
+) {
+    val context = LocalContext.current
+    var activeTab by remember { mutableIntStateOf(0) }
+    var inputText by remember { mutableStateOf("") }
+    var expandedFaqId by remember { mutableStateOf<String?>(null) }
+    var faqSearch by remember { mutableStateOf("") }
+    var selectedFaqCategory by remember { mutableStateOf("ALL") }
+
+    val faqCategories = remember(strings.faqEntries) {
+        listOf("ALL") + strings.faqEntries.map { it.category }.distinct()
+    }
+    val filteredFaqs = remember(strings.faqEntries, faqSearch, selectedFaqCategory) {
+        val q = faqSearch.trim().lowercase()
+        strings.faqEntries.filter { entry ->
+            val matchesCat = selectedFaqCategory == "ALL" || entry.category == selectedFaqCategory
+            val matchesText = q.isEmpty() ||
+                entry.question.lowercase().contains(q) ||
+                entry.answer.lowercase().contains(q) ||
+                entry.category.lowercase().contains(q)
+            matchesCat && matchesText
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        PrimaryTabRow(selectedTabIndex = activeTab) {
+            Tab(
+                selected = activeTab == 0,
+                onClick = { activeTab = 0 },
+                text = { Text(strings.aiBotTitle, maxLines = 1) },
+                modifier = Modifier.testTag("support_tab_bot")
+            )
+            Tab(
+                selected = activeTab == 1,
+                onClick = { activeTab = 1 },
+                text = { Text(strings.faqTitle, maxLines = 1) },
+                modifier = Modifier.testTag("support_tab_faq")
+            )
+        }
+
+        if (activeTab == 0) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Bento Bot Header Card
+                BentoCard(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_ai_assistant_avatar),
+                                contentDescription = strings.aiBotTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(strings.aiBotTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text(strings.aiBotSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (messages.isNotEmpty()) {
+                            IconButton(
+                                onClick = onClearChat,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("ai_clear_chat_button")
+                            ) {
+                                Icon(Icons.Filled.DeleteSweep, contentDescription = strings.clearChatLabel)
+                            }
+                        }
+                    }
+                }
+
+                // Quick Prompt Suggestions
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    strings.aiQuickPrompts.forEachIndexed { idx, suggestion ->
+                        SuggestionChip(
+                            onClick = { onSendPrompt(suggestion) },
+                            label = { Text(suggestion, maxLines = 1) },
+                            enabled = botState !is AiBotState.Loading && botState !is AiBotState.Streaming,
+                            modifier = Modifier.testTag("ai_quick_prompt_$idx")
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        BotBubble(text = strings.aiWelcomeMsg, isUser = false, onCopy = null)
+                    }
+
+                    items(messages, key = { it.id }) { msg ->
+                        BotBubble(
+                            text = msg.text,
+                            isUser = msg.isUser,
+                            onCopy = if (!msg.isUser) {
+                                {
+                                    val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cb.setPrimaryClip(ClipData.newPlainText("BotReply", msg.text))
+                                    onPostMessage("Copiado!")
+                                }
+                            } else {
+                                null
+                            }
+                        )
+                    }
+
+                    when (botState) {
+                        is AiBotState.Loading -> {
+                            item {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Text("...", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                        }
+                        is AiBotState.Streaming -> {
+                            item {
+                                BotBubble(text = botState.partialText, isUser = false, onCopy = null)
+                            }
+                        }
+                        is AiBotState.Error -> {
+                            item {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = botState.message,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(12.dp)
+                                    )
+                                }
+                            }
+                        }
+                        AiBotState.Idle -> Unit
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = inputText,
+                        onValueChange = { inputText = it },
+                        placeholder = { Text(strings.aiPromptHint) },
+                        singleLine = false,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_chat_input")
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(
+                        onClick = {
+                            val text = inputText.trim()
+                            if (text.isNotEmpty()) {
+                                inputText = ""
+                                onSendPrompt(text)
+                            }
+                        },
+                        enabled = inputText.isNotBlank() && botState !is AiBotState.Loading && botState !is AiBotState.Streaming,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("ai_chat_send_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = faqSearch,
+                        onValueChange = { faqSearch = it },
+                        placeholder = { Text(strings.faqSearchHint) },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("faq_search_input")
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        faqCategories.forEach { cat ->
+                            FilterChip(
+                                selected = selectedFaqCategory == cat,
+                                onClick = { selectedFaqCategory = cat },
+                                label = { Text(if (cat == "ALL") strings.filterAll else cat) }
+                            )
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    // FAQ Bento KPI Strip
+                    item {
+                        BentoPairRow { leftMod, rightMod ->
+                            BentoStatTile(
+                                title = strings.faqTitle,
+                                value = filteredFaqs.size.toString(),
+                                icon = Icons.Filled.QuestionAnswer,
+                                accent = Sky600,
+                                modifier = leftMod
+                            )
+                            BentoStatTile(
+                                title = strings.aiBotTitle,
+                                value = "24/7",
+                                icon = Icons.Filled.AutoAwesome,
+                                accent = Emerald500,
+                                onClick = { activeTab = 0 },
+                                modifier = rightMod
+                            )
+                        }
+                    }
+
+                    items(filteredFaqs, key = { it.id }) { faq ->
+                        val expanded = expandedFaqId == faq.id
+                        BentoCard(
+                            onClick = { expandedFaqId = if (expanded) null else faq.id },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Column {
+                                        Text(faq.category, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                        Text(faq.question, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                    }
+                                }
+                                Icon(
+                                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = null
+                                )
+                            }
+
+                            AnimatedVisibility(visible = expanded) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = faq.answer,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AssistChip(
+                                            onClick = {
+                                                activeTab = 0
+                                                onSendPrompt(faq.question)
+                                            },
+                                            label = { Text(strings.askAiAboutFaq) },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        )
+                                        TextButton(
+                                            onClick = {
+                                                val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                cb.setPrimaryClip(ClipData.newPlainText("FAQ", "${faq.question}\n${faq.answer}"))
+                                                onPostMessage("Copiado!")
+                                            },
+                                            modifier = Modifier.heightIn(min = 48.dp)
+                                        ) {
+                                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Copiar")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotBubble(text: String, isUser: Boolean, onCopy: (() -> Unit)?) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
+    ) {
+        Surface(
+            color = if (isUser) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
+            contentColor = if (isUser) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            shape = RoundedCornerShape(
+                topStart = 20.dp,
+                topEnd = 20.dp,
+                bottomStart = if (isUser) 20.dp else 6.dp,
+                bottomEnd = if (isUser) 6.dp else 20.dp
+            ),
+            tonalElevation = if (isUser) 0.dp else 2.dp,
+            modifier = Modifier.fillMaxWidth(0.88f)
+        ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Text(text = text, style = MaterialTheme.typography.bodyMedium)
+                if (onCopy != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = onCopy,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copiar", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

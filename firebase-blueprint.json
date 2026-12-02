@@ -1,0 +1,291 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "CRM user account with RBAC role, 2FA TOTP state, LGPD/GDPR consent, and UI preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "email": { "type": "string", "description": "Verified email address" },
+        "displayName": { "type": "string", "description": "Display name" },
+        "role": { "type": "string", "enum": ["ADMIN", "ACCOUNTANT", "AUDITOR", "CLIENT"] },
+        "active": { "type": "boolean" },
+        "twoFactorEnabled": { "type": "boolean" },
+        "totpSecret": { "type": "string" },
+        "lgpdConsentAccepted": { "type": "boolean" },
+        "preferredLanguage": { "type": "string", "enum": ["pt", "en", "es"] },
+        "darkMode": { "type": "string", "enum": ["system", "light", "dark"] },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "email", "displayName", "role", "active", "twoFactorEnabled", "lgpdConsentAccepted", "preferredLanguage", "darkMode", "createdAt", "updatedAt"]
+    },
+    "AdminEntry": {
+      "title": "AdminEntry",
+      "description": "Authoritative admin registry document.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "grantedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "grantedBy", "createdAt"]
+    },
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "Accounting firm client registry record with RFB, SPED, eSocial, and tax compliance attributes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "companyName": { "type": "string" },
+        "tradeName": { "type": "string" },
+        "cnpj": { "type": "string" },
+        "naturezaJuridica": { "type": "string" },
+        "cnaePrincipal": { "type": "string" },
+        "inscricaoEstadual": { "type": "string" },
+        "inscricaoMunicipal": { "type": "string" },
+        "suframa": { "type": "string" },
+        "cep": { "type": "string" },
+        "logradouro": { "type": "string" },
+        "numero": { "type": "string" },
+        "complemento": { "type": "string" },
+        "bairro": { "type": "string" },
+        "codigoMunicipioIbge": { "type": "string" },
+        "uf": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "taxRegime": { "type": "string", "enum": ["SIMPLES", "PRESUMIDO", "REAL", "MEI"] },
+        "indAtivSped": { "type": "string", "enum": ["0", "1"] },
+        "codIncTrib": { "type": "string", "enum": ["1", "2", "3"] },
+        "perfilSped": { "type": "string", "enum": ["A", "B", "C"] },
+        "spedEcdObrigatorio": { "type": "boolean" },
+        "spedEcfObrigatorio": { "type": "boolean" },
+        "efdReinfObrigatorio": { "type": "boolean" },
+        "dctfWebAtivo": { "type": "boolean" },
+        "classTribEsocial": { "type": "string" },
+        "fpasCode": { "type": "string" },
+        "codigoTerceiros": { "type": "string" },
+        "ratAliquota": { "type": "number" },
+        "fapFator": { "type": "number" },
+        "indDesoneracaoFolha": { "type": "boolean" },
+        "certificadoTipo": { "type": "string", "enum": ["A1_PFX", "A3_TOKEN", "PROCURACAO_ECAC", "NENHUM"] },
+        "certificadoValidade": { "type": "string" },
+        "accountantOwner": { "type": "string" },
+        "monthlyFeeBrl": { "type": "number" },
+        "active": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "companyName", "tradeName", "cnpj", "email", "phone", "taxRegime", "accountantOwner", "monthlyFeeBrl", "active", "notes", "createdAt", "updatedAt"]
+    },
+    "DepartmentRecord": {
+      "title": "DepartmentRecord",
+      "description": "Accounting office internal department with SLA defaults and manager link.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "code": { "type": "string" },
+        "description": { "type": "string" },
+        "managerStaffId": { "type": "string" },
+        "managerName": { "type": "string" },
+        "slaHoursDefault": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "code", "description", "managerStaffId", "managerName", "slaHoursDefault", "active", "createdAt", "updatedAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Accounting office staff member linked to a department and specialty.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fullName": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "roleTitle": { "type": "string" },
+        "crcNumber": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "departmentName": { "type": "string" },
+        "specialty": { "type": "string", "enum": ["TAX", "PAYROLL", "ACCOUNTING", "CORPORATE", "CONSULTING"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "fullName", "email", "phone", "roleTitle", "crcNumber", "departmentId", "departmentName", "specialty", "active", "createdAt", "updatedAt"]
+    },
+    "ClientRequest": {
+      "title": "ClientRequest",
+      "description": "Accounting client service request linked to client, office staff member, and department.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "clientCnpj": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string", "enum": ["TAX", "PAYROLL", "ACCOUNTING", "CORPORATE", "CONSULTING"] },
+        "taxRegime": { "type": "string", "enum": ["SIMPLES", "PRESUMIDO", "REAL", "MEI"] },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "URGENT"] },
+        "status": { "type": "string", "enum": ["PENDING", "IN_PROGRESS", "AWAITING_DOCS", "COMPLETED"] },
+        "assignedTo": { "type": "string" },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "departmentName": { "type": "string" },
+        "resolutionNotes": { "type": "string" },
+        "dueDateEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "clientName", "clientCnpj", "title", "description", "category", "taxRegime", "priority", "status", "assignedTo", "dueDateEpochMs", "createdAt", "updatedAt"]
+    },
+    "TaxDeadline": {
+      "title": "TaxDeadline",
+      "description": "Tax obligation deadline with automated urgency alert status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "obligationCode": { "type": "string" },
+        "description": { "type": "string" },
+        "dueDateEpochMs": { "type": "integer" },
+        "amountBrl": { "type": "number" },
+        "status": { "type": "string", "enum": ["UPCOMING", "URGENT", "OVERDUE", "FILED"] },
+        "alertSent": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "clientName", "obligationCode", "description", "dueDateEpochMs", "amountBrl", "status", "alertSent", "createdAt", "updatedAt"]
+    },
+    "SharedDocument": {
+      "title": "SharedDocument",
+      "description": "Shared accounting document metadata with Google Drive integration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string", "enum": ["FISCAL", "BALANCETE", "CONTRATO", "FOLHA", "COMPROVANTE"] },
+        "sourceType": { "type": "string", "enum": ["GOOGLE_DRIVE", "LOCAL_ATTACHMENT", "SYSTEM_EXPORT"] },
+        "driveFileId": { "type": "string" },
+        "driveUrl": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileSizeBytes": { "type": "integer" },
+        "sharedWithClient": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "clientName", "title", "category", "sourceType", "driveFileId", "driveUrl", "mimeType", "fileSizeBytes", "sharedWithClient", "createdAt", "updatedAt"]
+    },
+    "CommunicationLog": {
+      "title": "CommunicationLog",
+      "description": "Centralized office staff and client communication history entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "clientId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "staffId": { "type": "string" },
+        "staffName": { "type": "string" },
+        "departmentId": { "type": "string" },
+        "departmentName": { "type": "string" },
+        "channel": { "type": "string", "enum": ["EMAIL", "WHATSAPP", "PHONE", "PORTAL", "SYSTEM_ALERT"] },
+        "direction": { "type": "string", "enum": ["INBOUND", "OUTBOUND", "INTERNAL"] },
+        "subject": { "type": "string" },
+        "summary": { "type": "string" },
+        "requestId": { "type": "string" },
+        "requestTitle": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "clientName", "channel", "direction", "subject", "summary", "requestId", "createdAt", "updatedAt"]
+    },
+    "PaymentTransaction": {
+      "title": "PaymentTransaction",
+      "description": "Client billing and external payment gateway transaction.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "clientName": { "type": "string" },
+        "description": { "type": "string" },
+        "amountBrl": { "type": "number" },
+        "method": { "type": "string", "enum": ["PIX", "BOLETO", "CREDIT_CARD", "TRANSFER"] },
+        "gatewayProvider": { "type": "string", "enum": ["ASAAS", "STRIPE", "MERCADO_PAGO", "PIX_DIRECT"] },
+        "status": { "type": "string", "enum": ["PENDING", "PAID", "OVERDUE", "CANCELLED"] },
+        "externalRef": { "type": "string" },
+        "pixPayload": { "type": "string" },
+        "dueDateEpochMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "clientName", "description", "amountBrl", "method", "gatewayProvider", "status", "externalRef", "pixPayload", "dueDateEpochMs", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable LGPD/GDPR and security audit trail entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "targetType": { "type": "string" },
+        "details": { "type": "string" },
+        "complianceStandard": { "type": "string", "enum": ["LGPD", "GDPR", "SECURITY"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "actorEmail", "action", "targetType", "details", "complianceStandard", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles with RBAC and security settings"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminEntry" },
+      "description": "Authoritative admin registry"
+    },
+    "/users/{userId}/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/ClientRecord" },
+      "description": "User-scoped accounting client registry (full CRUD)"
+    },
+    "/users/{userId}/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/DepartmentRecord" },
+      "description": "User-scoped accounting office departments"
+    },
+    "/users/{userId}/staff_members/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "User-scoped accounting office staff members"
+    },
+    "/users/{userId}/client_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/ClientRequest" },
+      "description": "User-scoped accounting client service requests"
+    },
+    "/users/{userId}/tax_deadlines/{deadlineId}": {
+      "schema": { "$ref": "#/entities/TaxDeadline" },
+      "description": "User-scoped fiscal deadlines and urgent alert states"
+    },
+    "/users/{userId}/shared_documents/{docId}": {
+      "schema": { "$ref": "#/entities/SharedDocument" },
+      "description": "User-scoped shared documents and Google Drive links"
+    },
+    "/users/{userId}/communications/{commId}": {
+      "schema": { "$ref": "#/entities/CommunicationLog" },
+      "description": "User-scoped centralized communication logs"
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentTransaction" },
+      "description": "User-scoped payment transactions and PIX/gateway records"
+    },
+    "/users/{userId}/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable LGPD/GDPR security audit trail"
+    }
+  }
+}
