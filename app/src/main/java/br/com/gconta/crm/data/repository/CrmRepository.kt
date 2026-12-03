@@ -2,7 +2,6 @@ package br.com.gconta.crm.data.repository
 
 import android.content.Context
 import br.com.gconta.crm.R
-import br.com.gconta.crm.core.PixPayloadGenerator
 import br.com.gconta.crm.data.model.AuditLog
 import br.com.gconta.crm.data.model.ClientRecord
 import br.com.gconta.crm.data.model.ClientRequest
@@ -21,14 +20,6 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequest
-import androidx.work.WorkManager
-import androidx.work.workDataOf
-import br.com.gconta.crm.data.remote.DriveUploadQueue
-import br.com.gconta.crm.data.remote.DriveUploadWorker
 import br.com.gconta.crm.data.remote.PendingDriveUpload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -41,11 +32,17 @@ class CrmRepository(
     private val auth: FirebaseAuth = Firebase.auth,
     private val context: Context? = null
 ) {
+    private val clientRepo = ClientRepository(db, auth)
+    private val staffDeptRepo = StaffDepartmentRepository(db, auth)
+    private val fiscalRepo = FiscalObligationRepository(db, auth)
+    private val billingRepo = FinancialBillingRepository(db, auth)
+    private val documentRepo = DocumentRepository(db, auth, context?.applicationContext)
+
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
         ),
-        context = context
+        context = context.applicationContext
     )
 
     private fun requireUserId(): String =
@@ -82,25 +79,13 @@ class CrmRepository(
             }
 
     fun observeClients(userId: String): Flow<List<ClientRecord>> =
-        db.collection("users").document(userId).collection("clients")
-            .snapshots()
-            .map { snap ->
-                snap.toObjects(ClientRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            }
+        clientRepo.observeClients(userId)
 
     fun observeDepartments(userId: String): Flow<List<DepartmentRecord>> =
-        db.collection("users").document(userId).collection("departments")
-            .snapshots()
-            .map { snap ->
-                snap.toObjects(DepartmentRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            }
+        staffDeptRepo.observeDepartments(userId)
 
     fun observeStaffMembers(userId: String): Flow<List<StaffMember>> =
-        db.collection("users").document(userId).collection("staff_members")
-            .snapshots()
-            .map { snap ->
-                snap.toObjects(StaffMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            }
+        staffDeptRepo.observeStaffMembers(userId)
 
     fun observeRequests(userId: String): Flow<List<ClientRequest>> =
         db.collection("users").document(userId).collection("client_requests")
@@ -110,18 +95,10 @@ class CrmRepository(
             }
 
     fun observeDeadlines(userId: String): Flow<List<TaxDeadline>> =
-        db.collection("users").document(userId).collection("tax_deadlines")
-            .snapshots()
-            .map { snap ->
-                snap.toObjects(TaxDeadline::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            }
+        fiscalRepo.observeDeadlines(userId)
 
     fun observeDocuments(userId: String): Flow<List<SharedDocument>> =
-        db.collection("users").document(userId).collection("shared_documents")
-            .snapshots()
-            .map { snap ->
-                snap.toObjects(SharedDocument::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            }
+        documentRepo.observeDocuments(userId)
 
     fun observeCommunications(userId: String): Flow<List<CommunicationLog>> =
         db.collection("users").document(userId).collection("communications")
@@ -131,11 +108,7 @@ class CrmRepository(
             }
 
     fun observePayments(userId: String): Flow<List<PaymentTransaction>> =
-        db.collection("users").document(userId).collection("payments")
-            .snapshots()
-            .map { snap ->
-                snap.toObjects(PaymentTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
-            }
+        billingRepo.observePayments(userId)
 
     fun observeAuditLogs(userId: String): Flow<List<AuditLog>> =
         db.collection("users").document(userId).collection("audit_logs")
@@ -376,287 +349,81 @@ class CrmRepository(
 
     // --- Clients Full CRUD (/users/{uid}/clients) ---
 
-    suspend fun addClient(client: ClientRecord): Result<Unit> {
-        var path = "users/unauth/clients"
-        return try {
-            val uid = requireUserId()
-            val cleanCompany = client.companyName.trim()
-            require(cleanCompany.length in 2..120) { "Razão Social must be 2..120 chars" }
-            val docRef = db.collection("users").document(uid).collection("clients").document()
-            path = docRef.path
-            val payload = mapOf(
-                "userId" to uid,
-                "companyName" to cleanCompany,
-                "tradeName" to client.tradeName.trim().take(120),
-                "cnpj" to client.cnpj.trim().take(20),
-                "naturezaJuridica" to client.naturezaJuridica.trim().take(15),
-                "cnaePrincipal" to client.cnaePrincipal.trim().take(15),
-                "inscricaoEstadual" to client.inscricaoEstadual.trim().take(30),
-                "inscricaoMunicipal" to client.inscricaoMunicipal.trim().take(30),
-                "suframa" to client.suframa.trim().take(25),
-                "cep" to client.cep.trim().take(12),
-                "logradouro" to client.logradouro.trim().take(150),
-                "numero" to client.numero.trim().take(20),
-                "complemento" to client.complemento.trim().take(60),
-                "bairro" to client.bairro.trim().take(80),
-                "codigoMunicipioIbge" to client.codigoMunicipioIbge.trim().take(10),
-                "uf" to client.uf.trim().uppercase().take(2),
-                "email" to client.email.trim().take(150),
-                "phone" to client.phone.trim().take(40),
-                "taxRegime" to client.taxRegime,
-                "indAtivSped" to client.indAtivSped.take(1).ifBlank { "1" },
-                "codIncTrib" to client.codIncTrib.take(1).ifBlank { "2" },
-                "perfilSped" to client.perfilSped.take(1).ifBlank { "A" },
-                "spedEcdObrigatorio" to client.spedEcdObrigatorio,
-                "spedEcfObrigatorio" to client.spedEcfObrigatorio,
-                "efdReinfObrigatorio" to client.efdReinfObrigatorio,
-                "dctfWebAtivo" to client.dctfWebAtivo,
-                "classTribEsocial" to client.classTribEsocial.trim().take(10),
-                "fpasCode" to client.fpasCode.trim().take(10),
-                "codigoTerceiros" to client.codigoTerceiros.trim().take(10),
-                "ratAliquota" to client.ratAliquota.coerceIn(0.0, 10.0),
-                "fapFator" to client.fapFator.coerceIn(0.5, 2.0),
-                "indDesoneracaoFolha" to client.indDesoneracaoFolha,
-                "certificadoTipo" to client.certificadoTipo.ifBlank { "A1_PFX" },
-                "certificadoValidade" to client.certificadoValidade.trim().take(20),
-                "accountantOwner" to client.accountantOwner.trim().take(100),
-                "monthlyFeeBrl" to client.monthlyFeeBrl.coerceAtLeast(0.0),
-                "active" to client.active,
-                "notes" to client.notes.trim().take(500),
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-            appendAuditLogInternal(uid, "CREATE_CLIENT", "CLIENT_RECORD", "$cleanCompany (${client.cnpj})", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun addClient(client: ClientRecord): Result<Unit> =
+        clientRepo.addClient(client)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "CREATE_CLIENT", "CLIENT_RECORD", "${client.companyName.trim()} (${client.cnpj})", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.CREATE, "users/clients") }
 
-    suspend fun updateClient(client: ClientRecord): Result<Unit> {
-        var path = "users/unauth/clients/${client.id}"
-        return try {
-            val uid = requireUserId()
-            require(client.id.isNotBlank()) { "Client ID required for update" }
-            val cleanCompany = client.companyName.trim()
-            require(cleanCompany.length in 2..120) { "Razão Social must be 2..120 chars" }
-            path = "users/$uid/clients/${client.id}"
-            db.document(path).update(
-                mapOf(
-                    "companyName" to cleanCompany,
-                    "tradeName" to client.tradeName.trim().take(120),
-                    "cnpj" to client.cnpj.trim().take(20),
-                    "naturezaJuridica" to client.naturezaJuridica.trim().take(15),
-                    "cnaePrincipal" to client.cnaePrincipal.trim().take(15),
-                    "inscricaoEstadual" to client.inscricaoEstadual.trim().take(30),
-                    "inscricaoMunicipal" to client.inscricaoMunicipal.trim().take(30),
-                    "suframa" to client.suframa.trim().take(25),
-                    "cep" to client.cep.trim().take(12),
-                    "logradouro" to client.logradouro.trim().take(150),
-                    "numero" to client.numero.trim().take(20),
-                    "complemento" to client.complemento.trim().take(60),
-                    "bairro" to client.bairro.trim().take(80),
-                    "codigoMunicipioIbge" to client.codigoMunicipioIbge.trim().take(10),
-                    "uf" to client.uf.trim().uppercase().take(2),
-                    "email" to client.email.trim().take(150),
-                    "phone" to client.phone.trim().take(40),
-                    "taxRegime" to client.taxRegime,
-                    "indAtivSped" to client.indAtivSped.take(1).ifBlank { "1" },
-                    "codIncTrib" to client.codIncTrib.take(1).ifBlank { "2" },
-                    "perfilSped" to client.perfilSped.take(1).ifBlank { "A" },
-                    "spedEcdObrigatorio" to client.spedEcdObrigatorio,
-                    "spedEcfObrigatorio" to client.spedEcfObrigatorio,
-                    "efdReinfObrigatorio" to client.efdReinfObrigatorio,
-                    "dctfWebAtivo" to client.dctfWebAtivo,
-                    "classTribEsocial" to client.classTribEsocial.trim().take(10),
-                    "fpasCode" to client.fpasCode.trim().take(10),
-                    "codigoTerceiros" to client.codigoTerceiros.trim().take(10),
-                    "ratAliquota" to client.ratAliquota.coerceIn(0.0, 10.0),
-                    "fapFator" to client.fapFator.coerceIn(0.5, 2.0),
-                    "indDesoneracaoFolha" to client.indDesoneracaoFolha,
-                    "certificadoTipo" to client.certificadoTipo.ifBlank { "A1_PFX" },
-                    "certificadoValidade" to client.certificadoValidade.trim().take(20),
-                    "accountantOwner" to client.accountantOwner.trim().take(100),
-                    "monthlyFeeBrl" to client.monthlyFeeBrl.coerceAtLeast(0.0),
-                    "active" to client.active,
-                    "notes" to client.notes.trim().take(500),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            appendAuditLogInternal(uid, "UPDATE_CLIENT", "CLIENT_RECORD", "$cleanCompany (${client.id})", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun updateClient(client: ClientRecord): Result<Unit> =
+        clientRepo.updateClient(client)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "UPDATE_CLIENT", "CLIENT_RECORD", "${client.companyName.trim()} (${client.id})", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.UPDATE, "users/clients/${client.id}") }
 
-    suspend fun deleteClient(clientId: String): Result<Unit> {
-        var path = "users/unauth/clients/$clientId"
-        return try {
-            val uid = requireUserId()
-            require(clientId.isNotBlank())
-            path = "users/$uid/clients/$clientId"
-            db.document(path).delete().await()
-            appendAuditLogInternal(uid, "DELETE_CLIENT", "CLIENT_RECORD", "Deleted client $clientId", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun deleteClient(clientId: String): Result<Unit> =
+        clientRepo.deleteClient(clientId)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "DELETE_CLIENT", "CLIENT_RECORD", "Deleted client $clientId", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.DELETE, "users/clients/$clientId") }
 
     // --- Departments Full CRUD (/users/{uid}/departments) ---
 
-    suspend fun addDepartment(dept: DepartmentRecord): Result<String> {
-        var path = "users/unauth/departments"
-        return try {
-            val uid = requireUserId()
-            val cleanName = dept.name.trim()
-            val cleanCode = dept.code.trim().uppercase()
-            require(cleanName.length in 2..80) { "Department name must be 2..80 chars" }
-            require(cleanCode.length in 1..16) { "Department code must be 1..16 chars" }
-            val docRef = db.collection("users").document(uid).collection("departments").document()
-            path = docRef.path
-            val payload = mapOf(
-                "userId" to uid,
-                "name" to cleanName,
-                "code" to cleanCode,
-                "description" to dept.description.trim().take(300),
-                "managerStaffId" to dept.managerStaffId.trim().take(128),
-                "managerName" to dept.managerName.trim().take(100),
-                "slaHoursDefault" to dept.slaHoursDefault.coerceIn(1, 720),
-                "active" to dept.active,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-            appendAuditLogInternal(uid, "CREATE_DEPARTMENT", "DEPARTMENT", "$cleanCode - $cleanName", "LGPD")
-            Result.success(docRef.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun addDepartment(dept: DepartmentRecord): Result<String> =
+        staffDeptRepo.addDepartment(dept)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "CREATE_DEPARTMENT", "DEPARTMENT", "${dept.code.trim().uppercase()} - ${dept.name.trim()}", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.CREATE, "users/departments") }
 
-    suspend fun updateDepartment(dept: DepartmentRecord): Result<Unit> {
-        var path = "users/unauth/departments/${dept.id}"
-        return try {
-            val uid = requireUserId()
-            require(dept.id.isNotBlank())
-            val cleanName = dept.name.trim()
-            val cleanCode = dept.code.trim().uppercase()
-            require(cleanName.length in 2..80)
-            require(cleanCode.length in 1..16)
-            path = "users/$uid/departments/${dept.id}"
-            db.document(path).update(
-                mapOf(
-                    "name" to cleanName,
-                    "code" to cleanCode,
-                    "description" to dept.description.trim().take(300),
-                    "managerStaffId" to dept.managerStaffId.trim().take(128),
-                    "managerName" to dept.managerName.trim().take(100),
-                    "slaHoursDefault" to dept.slaHoursDefault.coerceIn(1, 720),
-                    "active" to dept.active,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            appendAuditLogInternal(uid, "UPDATE_DEPARTMENT", "DEPARTMENT", "$cleanCode - $cleanName (${dept.id})", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun updateDepartment(dept: DepartmentRecord): Result<Unit> =
+        staffDeptRepo.updateDepartment(dept)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "UPDATE_DEPARTMENT", "DEPARTMENT", "${dept.code.trim().uppercase()} - ${dept.name.trim()} (${dept.id})", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.UPDATE, "users/departments/${dept.id}") }
 
     suspend fun deleteDepartment(deptId: String): Result<Unit> =
-        deleteScopedDoc("departments", deptId, "DELETE_DEPARTMENT", "DEPARTMENT")
+        staffDeptRepo.deleteDepartment(deptId)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "DELETE_DEPARTMENT", "DEPARTMENT", "Deleted $deptId", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.DELETE, "users/departments/$deptId") }
 
     // --- Office Staff Full CRUD (/users/{uid}/staff_members) ---
 
-    suspend fun addStaffMember(staff: StaffMember): Result<String> {
-        var path = "users/unauth/staff_members"
-        return try {
-            val uid = requireUserId()
-            val cleanName = staff.fullName.trim()
-            val cleanRole = staff.roleTitle.trim()
-            require(cleanName.length in 2..100) { "Staff full name must be 2..100 chars" }
-            require(cleanRole.length in 2..80) { "Role title must be 2..80 chars" }
-            val docRef = db.collection("users").document(uid).collection("staff_members").document()
-            path = docRef.path
-            val payload = mapOf(
-                "userId" to uid,
-                "fullName" to cleanName,
-                "email" to staff.email.trim().take(150),
-                "phone" to staff.phone.trim().take(40),
-                "roleTitle" to cleanRole,
-                "crcNumber" to staff.crcNumber.trim().take(30),
-                "departmentId" to staff.departmentId.trim().take(128),
-                "departmentName" to staff.departmentName.trim().take(80),
-                "specialty" to staff.specialty,
-                "active" to staff.active,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-            appendAuditLogInternal(uid, "CREATE_STAFF", "STAFF_MEMBER", "$cleanName ($cleanRole)", "LGPD")
-            Result.success(docRef.id)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun addStaffMember(staff: StaffMember): Result<String> =
+        staffDeptRepo.addStaffMember(staff)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "CREATE_STAFF", "STAFF_MEMBER", "${staff.fullName.trim()} (${staff.roleTitle.trim()})", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.CREATE, "users/staff_members") }
 
-    suspend fun updateStaffMember(staff: StaffMember): Result<Unit> {
-        var path = "users/unauth/staff_members/${staff.id}"
-        return try {
-            val uid = requireUserId()
-            require(staff.id.isNotBlank())
-            val cleanName = staff.fullName.trim()
-            val cleanRole = staff.roleTitle.trim()
-            require(cleanName.length in 2..100)
-            require(cleanRole.length in 2..80)
-            path = "users/$uid/staff_members/${staff.id}"
-            db.document(path).update(
-                mapOf(
-                    "fullName" to cleanName,
-                    "email" to staff.email.trim().take(150),
-                    "phone" to staff.phone.trim().take(40),
-                    "roleTitle" to cleanRole,
-                    "crcNumber" to staff.crcNumber.trim().take(30),
-                    "departmentId" to staff.departmentId.trim().take(128),
-                    "departmentName" to staff.departmentName.trim().take(80),
-                    "specialty" to staff.specialty,
-                    "active" to staff.active,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            appendAuditLogInternal(uid, "UPDATE_STAFF", "STAFF_MEMBER", "$cleanName (${staff.id})", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun updateStaffMember(staff: StaffMember): Result<Unit> =
+        staffDeptRepo.updateStaffMember(staff)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "UPDATE_STAFF", "STAFF_MEMBER", "${staff.fullName.trim()} (${staff.id})", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.UPDATE, "users/staff_members/${staff.id}") }
 
     suspend fun deleteStaffMember(staffId: String): Result<Unit> =
-        deleteScopedDoc("staff_members", staffId, "DELETE_STAFF", "STAFF_MEMBER")
+        staffDeptRepo.deleteStaffMember(staffId)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "DELETE_STAFF", "STAFF_MEMBER", "Deleted $staffId", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.DELETE, "users/staff_members/$staffId") }
 
     // --- Client Requests Full CRUD (/users/{uid}/client_requests) ---
 
@@ -770,131 +537,54 @@ class CrmRepository(
 
     // --- Tax Deadlines ---
 
-    suspend fun addTaxDeadline(deadline: TaxDeadline): Result<Unit> {
-        var path = "users/unauth/tax_deadlines"
-        return try {
-            val uid = requireUserId()
-            val cleanClient = deadline.clientName.trim()
-            val cleanCode = deadline.obligationCode.trim()
-            require(cleanClient.length in 2..100) { "Client name must be 2..100 chars" }
-            require(cleanCode.length in 2..30) { "Obligation code must be 2..30 chars" }
+    suspend fun addTaxDeadline(deadline: TaxDeadline): Result<Unit> =
+        fiscalRepo.addTaxDeadline(deadline)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "CREATE_DEADLINE", "TAX_DEADLINE", "${deadline.obligationCode.trim()} for ${deadline.clientName.trim()}", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.CREATE, "users/tax_deadlines") }
 
-            val docRef = db.collection("users").document(uid).collection("tax_deadlines").document()
-            path = docRef.path
-            val payload = mapOf(
-                "userId" to uid,
-                "clientName" to cleanClient,
-                "obligationCode" to cleanCode,
-                "description" to deadline.description.trim().take(500),
-                "dueDateEpochMs" to deadline.dueDateEpochMs.coerceAtLeast(1L),
-                "amountBrl" to deadline.amountBrl.coerceAtLeast(0.0),
-                "status" to deadline.status,
-                "alertSent" to deadline.alertSent,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-            appendAuditLogInternal(uid, "CREATE_DEADLINE", "TAX_DEADLINE", "$cleanCode for $cleanClient", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun updateDeadlineStatus(deadlineId: String, status: String, alertSent: Boolean): Result<Unit> {
-        var path = "users/unauth/tax_deadlines/$deadlineId"
-        return try {
-            val uid = requireUserId()
-            require(deadlineId.isNotBlank())
-            path = "users/$uid/tax_deadlines/$deadlineId"
-            db.document(path).update(
-                mapOf(
-                    "status" to status,
-                    "alertSent" to alertSent,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun updateDeadlineStatus(deadlineId: String, status: String, alertSent: Boolean): Result<Unit> =
+        fiscalRepo.updateDeadlineStatus(deadlineId, status, alertSent)
+            .onFailure { handleFirestoreError(it, OperationType.UPDATE, "users/tax_deadlines/$deadlineId") }
 
     // --- Shared Documents & Google Drive ---
 
-    suspend fun addSharedDocument(doc: SharedDocument): Result<Unit> {
-        var path = "users/unauth/shared_documents"
-        return try {
-            val uid = requireUserId()
-            val cleanClient = doc.clientName.trim()
-            val cleanTitle = doc.title.trim()
-            require(cleanClient.length in 2..100) { "Client name must be 2..100 chars" }
-            require(cleanTitle.length in 2..120) { "Title must be 2..120 chars" }
+    suspend fun addSharedDocument(doc: SharedDocument): Result<Unit> =
+        documentRepo.addSharedDocument(doc)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "SHARE_DOCUMENT", "SHARED_DOCUMENT", "${doc.title.trim()} (${doc.sourceType})", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.CREATE, "users/shared_documents") }
 
-            val docRef = db.collection("users").document(uid).collection("shared_documents").document()
-            path = docRef.path
-            val payload = mapOf(
-                "userId" to uid,
-                "clientName" to cleanClient,
-                "title" to cleanTitle,
-                "category" to doc.category,
-                "sourceType" to doc.sourceType,
-                "driveFileId" to doc.driveFileId.trim().take(200),
-                "driveUrl" to doc.driveUrl.trim().take(500),
-                "mimeType" to doc.mimeType.trim().take(100),
-                "fileSizeBytes" to doc.fileSizeBytes.coerceAtLeast(0L),
-                "sharedWithClient" to doc.sharedWithClient,
-                "driveSyncStatus" to doc.driveSyncStatus.trim().uppercase().ifBlank { "PENDING" },
-                "driveSyncError" to doc.driveSyncError.trim().take(500),
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-            appendAuditLogInternal(uid, "SHARE_DOCUMENT", "SHARED_DOCUMENT", "$cleanTitle (${doc.sourceType})", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun toggleDocumentSharing(docId: String, sharedWithClient: Boolean): Result<Unit> {
-        var path = "users/unauth/shared_documents/$docId"
-        return try {
-            val uid = requireUserId()
-            path = "users/$uid/shared_documents/$docId"
-            db.document(path).update(
-                mapOf(
-                    "sharedWithClient" to sharedWithClient,
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            appendAuditLogInternal(uid, "TOGGLE_DOC_SHARE", "SHARED_DOCUMENT", "$docId shared=$sharedWithClient", "GDPR")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun toggleDocumentSharing(docId: String, sharedWithClient: Boolean): Result<Unit> =
+        documentRepo.toggleDocumentSharing(docId, sharedWithClient)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "TOGGLE_DOC_SHARE", "SHARED_DOCUMENT", "$docId shared=$sharedWithClient", "GDPR")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.UPDATE, "users/shared_documents/$docId") }
 
     suspend fun deleteClientRequest(requestId: String): Result<Unit> =
         deleteScopedDoc("client_requests", requestId, "DELETE_REQUEST", "CLIENT_REQUEST")
 
     suspend fun deleteTaxDeadline(deadlineId: String): Result<Unit> =
-        deleteScopedDoc("tax_deadlines", deadlineId, "DELETE_DEADLINE", "TAX_DEADLINE")
+        fiscalRepo.deleteTaxDeadline(deadlineId)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "DELETE_DEADLINE", "TAX_DEADLINE", "Deleted $deadlineId", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.DELETE, "users/tax_deadlines/$deadlineId") }
 
     suspend fun deleteSharedDocument(docId: String): Result<Unit> =
-        deleteScopedDoc("shared_documents", docId, "DELETE_DOCUMENT", "SHARED_DOCUMENT")
+        documentRepo.deleteSharedDocument(docId)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "DELETE_DOCUMENT", "SHARED_DOCUMENT", "Deleted $docId", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.DELETE, "users/shared_documents/$docId") }
 
     private suspend fun deleteScopedDoc(
         collection: String,
@@ -1005,74 +695,21 @@ class CrmRepository(
 
     // --- Payments ---
 
-    suspend fun addPaymentTransaction(payment: PaymentTransaction): Result<Unit> {
-        var path = "users/unauth/payments"
-        return try {
-            val uid = requireUserId()
-            val cleanClient = payment.clientName.trim()
-            val cleanDesc = payment.description.trim()
-            require(cleanClient.length in 2..100)
-            require(cleanDesc.length in 2..200)
-            require(payment.amountBrl > 0.0)
-
-            val docRef = db.collection("users").document(uid).collection("payments").document()
-            path = docRef.path
-            val pixPayload = if (payment.pixPayload.isBlank()) {
-                PixPayloadGenerator.generatePixBrCode(
-                    amountBrl = payment.amountBrl,
-                    txId = docRef.id.take(12)
-                )
-            } else {
-                payment.pixPayload.take(500)
+    suspend fun addPaymentTransaction(payment: PaymentTransaction): Result<Unit> =
+        billingRepo.addPaymentTransaction(payment)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "CREATE_PAYMENT", "PAYMENT", "${payment.clientName.trim()} R$${payment.amountBrl}", "LGPD")
             }
+            .onFailure { handleFirestoreError(it, OperationType.CREATE, "users/payments") }
 
-            val payload = mapOf(
-                "userId" to uid,
-                "clientId" to payment.clientId.take(128),
-                "clientName" to cleanClient,
-                "description" to cleanDesc,
-                "amountBrl" to payment.amountBrl,
-                "method" to payment.method,
-                "gatewayProvider" to payment.gatewayProvider,
-                "status" to payment.status,
-                "externalRef" to payment.externalRef.ifBlank { "GCONTA-${docRef.id.take(8)}" }.take(150),
-                "invoiceUrl" to payment.invoiceUrl.take(500),
-                "pixPayload" to pixPayload,
-                "dueDateEpochMs" to payment.dueDateEpochMs.coerceAtLeast(0L),
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            docRef.set(payload).await()
-            appendAuditLogInternal(uid, "CREATE_PAYMENT", "PAYMENT", "$cleanClient R$${payment.amountBrl}", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.CREATE, path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun markPaymentPaid(paymentId: String): Result<Unit> {
-        var path = "users/unauth/payments/$paymentId"
-        return try {
-            val uid = requireUserId()
-            path = "users/$uid/payments/$paymentId"
-            db.document(path).update(
-                mapOf(
-                    "status" to "PAID",
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
-            appendAuditLogInternal(uid, "PAYMENT_CONFIRMED", "PAYMENT", "Marked $paymentId PAID", "LGPD")
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.UPDATE, path)
-            Result.failure(e)
-        }
-    }
+    suspend fun markPaymentPaid(paymentId: String): Result<Unit> =
+        billingRepo.markPaymentPaid(paymentId)
+            .onSuccess {
+                val uid = auth.currentUser?.uid ?: return@onSuccess
+                appendAuditLogInternal(uid, "PAYMENT_CONFIRMED", "PAYMENT", "Marked $paymentId PAID", "LGPD")
+            }
+            .onFailure { handleFirestoreError(it, OperationType.UPDATE, "users/payments/$paymentId") }
 
     suspend fun logAuditEvent(
         action: String,
@@ -1475,31 +1112,8 @@ class CrmRepository(
         }
     }
 
-    suspend fun enqueueUpload(upload: PendingDriveUpload): Result<Unit> {
-        return try {
-            val workRequest = OneTimeWorkRequest.Builder(DriveUploadWorker::class.java)
-                .setInputData(
-                    workDataOf(
-                        "uploadId" to upload.id,
-                        "filePath" to upload.filePath,
-                        "fileName" to upload.fileName,
-                        "mimeType" to upload.mimeType,
-                        "clientName" to upload.clientName,
-                        "documentTitle" to upload.documentTitle,
-                        "category" to upload.category
-                    )
-                )
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
-                )
-                .build()
-            WorkManager.getInstance(context!!)
-                .enqueueUniqueWork("drive_upload_${upload.id}", ExistingWorkPolicy.KEEP, workRequest)
-            Result.success(Unit)
-        } catch (e: Exception) {
-            Result.failure(e)
-        }
-    }
+    suspend fun enqueueUpload(
+        upload: PendingDriveUpload,
+        oauthAccessToken: String = ""
+    ): Result<Unit> = documentRepo.enqueueUpload(upload, oauthAccessToken)
 }

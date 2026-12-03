@@ -12,10 +12,17 @@
 #   public *;
 #}
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Preserve stack trace metadata for crash reporting
+-keepattributes SourceFile,LineNumberTable,*Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep @Keep annotated classes and Firestore data models
+-keep @androidx.annotation.Keep class * { *; }
+-keep class br.com.gconta.crm.data.model.** { *; }
+
+# Keep Moshi & Retrofit DTOs / generated adapters
+-keep class br.com.gconta.crm.data.remote.** { *; }
+-keepclassmembers class * {
+    @com.squareup.moshi.FromJson <methods>;
+    @com.squareup.moshi.ToJson <methods>;
+}
+-keep class kotlin.Metadata { *; }

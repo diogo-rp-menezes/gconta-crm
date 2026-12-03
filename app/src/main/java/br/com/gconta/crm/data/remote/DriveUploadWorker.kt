@@ -1,54 +1,151 @@
 package br.com.gconta.crm.data.remote
 
 import android.content.Context
-import androidx.work.Data
-import androidx.work.ListenableWorker
-import androidx.work.Worker
+import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.google.android.gms.tasks.Tasks
+import br.com.gconta.crm.R
 import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withContext
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.tasks.await
 import java.io.File
+import java.io.IOException
 
 class DriveUploadWorker(
-    private val context: Context,
+    context: Context,
     params: WorkerParameters
-) : Worker(context, params) {
+) : CoroutineWorker(context, params) {
 
     private val driveService = GoogleDriveService()
-    private val queue = DriveUploadQueue(context)
+    private val queue = DriveUploadQueue(context.applicationContext)
 
-    override fun doWork(): Result {
+    override suspend fun doWork(): Result {
         val uploadId = inputData.getString("uploadId") ?: return Result.failure()
+        val documentId = inputData.getString("documentId").orEmpty()
         val filePath = inputData.getString("filePath") ?: return Result.failure()
         val fileName = inputData.getString("fileName") ?: return Result.failure()
         val mimeType = inputData.getString("mimeType") ?: "application/octet-stream"
-        val clientName = inputData.getString("clientName") ?: ""
-        val documentTitle = inputData.getString("documentTitle") ?: fileName
-        val category = inputData.getString("category") ?: "FISCAL"
+        val oauthAccessToken = inputData.getString("oauthAccessToken").orEmpty()
 
-        return runBlocking {
-            val user = FirebaseAuth.getInstance().currentUser ?: return@runBlocking Result.failure()
-            val token = Tasks.await(user.getIdToken(false)).token ?: return@runBlocking Result.failure()
-            val file = File(filePath)
-            if (!file.exists()) {
-                queue.remove(uploadId)
-                return@runBlocking Result.failure()
-            }
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+
+        if (oauthAccessToken.isBlank()) {
+            updateDocumentSyncState(
+                uid = uid,
+                documentId = documentId,
+                status = "FAILED",
+                error = "Token OAuth do Google Drive ausente"
+            )
+            queue.remove(uploadId)
+            return Result.failure()
+        }
+
+        val file = File(filePath)
+        if (!file.exists()) {
+            updateDocumentSyncState(
+                uid = uid,
+                documentId = documentId,
+                status = "FAILED",
+                error = "Arquivo local não encontrado"
+            )
+            queue.remove(uploadId)
+            return Result.failure()
+        }
+
+        updateDocumentSyncState(
+            uid = uid,
+            documentId = documentId,
+            status = "UPLOADING",
+            error = ""
+        )
+
+        val result = try {
             val bytes = file.readBytes()
-            val result = driveService.uploadFile(token, fileName, mimeType, bytes)
-            when {
-                result.isSuccess -> {
-                    queue.remove(uploadId)
-                    Result.success()
-                }
-                else -> {
+            driveService.uploadFile(oauthAccessToken, fileName, mimeType, bytes)
+        } catch (e: Exception) {
+            kotlin.Result.failure(e)
+        }
+
+        return result.fold(
+            onSuccess = { uploaded ->
+                val normalizedUrl = GoogleDriveService.normalizeDriveUrl(
+                    uploaded.webViewLink?.takeIf { it.isNotBlank() } ?: uploaded.id
+                )
+                updateDocumentSyncState(
+                    uid = uid,
+                    documentId = documentId,
+                    status = "SYNCED",
+                    error = "",
+                    driveFileId = uploaded.id,
+                    driveUrl = normalizedUrl
+                )
+                queue.remove(uploadId)
+                Result.success()
+            },
+            onFailure = { error ->
+                val message = (error.localizedMessage ?: "Falha no upload para o Google Drive").take(500)
+                if (isTransientError(error) && runAttemptCount < MAX_RETRY_ATTEMPTS) {
+                    updateDocumentSyncState(
+                        uid = uid,
+                        documentId = documentId,
+                        status = "PENDING",
+                        error = message
+                    )
+                    Result.retry()
+                } else {
+                    updateDocumentSyncState(
+                        uid = uid,
+                        documentId = documentId,
+                        status = "FAILED",
+                        error = message
+                    )
                     queue.remove(uploadId)
                     Result.failure()
                 }
             }
+        )
+    }
+
+    private fun isTransientError(error: Throwable): Boolean {
+        if (error is IOException) return true
+        val msg = error.message.orEmpty()
+        return msg.contains("HTTP 5") || msg.contains("HTTP 429")
+    }
+
+    private suspend fun updateDocumentSyncState(
+        uid: String?,
+        documentId: String,
+        status: String,
+        error: String,
+        driveFileId: String? = null,
+        driveUrl: String? = null
+    ) {
+        if (uid.isNullOrBlank() || documentId.isBlank()) return
+        try {
+            val db = FirebaseFirestore.getInstance(
+                applicationContext.getString(R.string.firestore_database_id)
+            )
+            val updates = mutableMapOf<String, Any>(
+                "driveSyncStatus" to status,
+                "driveSyncError" to error.take(500),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (!driveFileId.isNullOrBlank()) {
+                updates["driveFileId"] = driveFileId.take(200)
+            }
+            if (!driveUrl.isNullOrBlank()) {
+                updates["driveUrl"] = driveUrl.take(500)
+            }
+            db.collection("users").document(uid)
+                .collection("shared_documents").document(documentId)
+                .update(updates)
+                .await()
+        } catch (_: Exception) {
+            // Best-effort status update; Worker outcome still reflects upload result.
         }
+    }
+
+    private companion object {
+        const val MAX_RETRY_ATTEMPTS = 3
     }
 }

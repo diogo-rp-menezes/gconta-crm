@@ -108,7 +108,7 @@ fun GContaAppRoot() {
                             }
                             CrmViewModel(
                                 context = app,
-                                repository = CrmRepository(db),
+                                repository = CrmRepository(db = db, context = app.applicationContext),
                                 prefsStore = UserPreferencesStore(app),
                                 asaasFunctions = AsaasFunctionsClient(),
                                 currentUserId = uid,
