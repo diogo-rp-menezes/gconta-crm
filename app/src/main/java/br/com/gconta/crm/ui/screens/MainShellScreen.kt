@@ -80,7 +80,11 @@ import br.com.gconta.crm.data.model.UiState
 import br.com.gconta.crm.data.repository.AiSupportRepository
 import br.com.gconta.crm.ui.components.BentoCard
 import br.com.gconta.crm.ui.viewmodel.AiSupportViewModel
+import br.com.gconta.crm.ui.viewmodel.ClientsViewModel
 import br.com.gconta.crm.ui.viewmodel.CrmViewModel
+import br.com.gconta.crm.ui.viewmodel.PaymentsViewModel
+import br.com.gconta.crm.ui.viewmodel.StaffDepartmentsViewModel
+import br.com.gconta.crm.ui.viewmodel.WorkspaceViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
@@ -120,23 +124,85 @@ fun MainShellScreen(
         }
     )
 
+    val clientsViewModel: ClientsViewModel = viewModel(
+        key = "clients_${crmViewModel.currentUserId}",
+        factory = viewModelFactory {
+            initializer {
+                ClientsViewModel(
+                    repository = crmViewModel.repository,
+                    currentUserId = crmViewModel.currentUserId,
+                    onMessage = crmViewModel::postMessage
+                )
+            }
+        }
+    )
+
+    val staffViewModel: StaffDepartmentsViewModel = viewModel(
+        key = "staff_${crmViewModel.currentUserId}",
+        factory = viewModelFactory {
+            initializer {
+                StaffDepartmentsViewModel(
+                    repository = crmViewModel.repository,
+                    currentUserId = crmViewModel.currentUserId,
+                    onMessage = crmViewModel::postMessage
+                )
+            }
+        }
+    )
+
+    val workspaceViewModel: WorkspaceViewModel = viewModel(
+        key = "workspace_${crmViewModel.currentUserId}",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                WorkspaceViewModel(
+                    context = app.applicationContext,
+                    repository = crmViewModel.repository,
+                    currentUserId = crmViewModel.currentUserId,
+                    onMessage = crmViewModel::postMessage
+                )
+            }
+        }
+    )
+
+    val paymentsViewModel: PaymentsViewModel = viewModel(
+        key = "payments_${crmViewModel.currentUserId}",
+        factory = viewModelFactory {
+            initializer {
+                PaymentsViewModel(
+                    repository = crmViewModel.repository,
+                    asaasFunctions = crmViewModel.asaasFunctions,
+                    currentUserId = crmViewModel.currentUserId,
+                    preferredLanguageProvider = { crmViewModel.preferredLanguage.value },
+                    onMessage = crmViewModel::postMessage
+                )
+            }
+        }
+    )
+
     val profileState by crmViewModel.userProfile.collectAsStateWithLifecycle()
     val firebaseMfaEnabled by crmViewModel.twoFactorEnabled.collectAsStateWithLifecycle()
     val totpEnrollment by crmViewModel.totpEnrollment.collectAsStateWithLifecycle()
-    val paymentGatewayConfigured by crmViewModel.paymentGatewayConfigured.collectAsStateWithLifecycle()
-    val clientsState by crmViewModel.clients.collectAsStateWithLifecycle()
-    val departmentsState by crmViewModel.departments.collectAsStateWithLifecycle()
-    val staffState by crmViewModel.staffMembers.collectAsStateWithLifecycle()
-    val requestsState by crmViewModel.requests.collectAsStateWithLifecycle()
-    val deadlinesState by crmViewModel.deadlines.collectAsStateWithLifecycle()
-    val documentsState by crmViewModel.documents.collectAsStateWithLifecycle()
-    val commsState by crmViewModel.communications.collectAsStateWithLifecycle()
-    val paymentsState by crmViewModel.payments.collectAsStateWithLifecycle()
+    val paymentGatewayConfigured by paymentsViewModel.paymentGatewayConfigured.collectAsStateWithLifecycle()
+    val clientsState by clientsViewModel.clients.collectAsStateWithLifecycle()
+    val departmentsState by staffViewModel.departments.collectAsStateWithLifecycle()
+    val staffState by staffViewModel.staffMembers.collectAsStateWithLifecycle()
+    val requestsState by workspaceViewModel.requests.collectAsStateWithLifecycle()
+    val deadlinesState by workspaceViewModel.deadlines.collectAsStateWithLifecycle()
+    val documentsState by workspaceViewModel.documents.collectAsStateWithLifecycle()
+    val commsState by workspaceViewModel.communications.collectAsStateWithLifecycle()
+    val paymentsState by paymentsViewModel.payments.collectAsStateWithLifecycle()
     val auditLogsState by crmViewModel.auditLogs.collectAsStateWithLifecycle()
     val adminUsersState by crmViewModel.adminUsers.collectAsStateWithLifecycle()
     val currentLang by crmViewModel.preferredLanguage.collectAsStateWithLifecycle()
     val currentDarkMode by crmViewModel.darkMode.collectAsStateWithLifecycle()
     val snackbarMessage by crmViewModel.snackbarMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(profileState) {
+        if ((profileState as? UiState.Success)?.data != null) {
+            paymentsViewModel.refreshGatewayStatus()
+        }
+    }
 
     val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
     val aiBotState by aiViewModel.botState.collectAsStateWithLifecycle()
@@ -446,7 +512,7 @@ fun MainShellScreen(
                             deadlinesState = deadlinesState,
                             paymentsState = paymentsState,
                             onLoadStarterTemplates = crmViewModel::loadStarterTemplates,
-                            onMarkDeadlineAlertSent = crmViewModel::markDeadlineAlertSent,
+                            onMarkDeadlineAlertSent = workspaceViewModel::markDeadlineAlertSent,
                             onRecordExportAudit = crmViewModel::recordExportAudit,
                             onPostMessage = crmViewModel::postMessage,
                             onNavigateToClients = { selectedTab = 1 },
@@ -461,9 +527,9 @@ fun MainShellScreen(
                         1 -> ClientsScreen(
                             strings = strings,
                             clientsState = clientsState,
-                            onCreateClient = crmViewModel::createClient,
-                            onUpdateClient = crmViewModel::updateClient,
-                            onDeleteClient = crmViewModel::deleteClient
+                            onCreateClient = clientsViewModel::createClient,
+                            onUpdateClient = clientsViewModel::updateClient,
+                            onDeleteClient = clientsViewModel::deleteClient
                         )
                         2 -> WorkspaceScreen(
                             strings = strings,
@@ -475,19 +541,20 @@ fun MainShellScreen(
                             deadlinesState = deadlinesState,
                             documentsState = documentsState,
                             commsState = commsState,
-                            onCreateRequest = crmViewModel::createRequest,
-                            onUpdateRequest = crmViewModel::updateRequest,
-                            onAdvanceRequestStatus = crmViewModel::advanceRequestStatus,
-                            onDeleteRequest = crmViewModel::deleteRequest,
-                            onCreateDeadline = crmViewModel::createDeadline,
-                            onMarkDeadlineFiled = crmViewModel::markDeadlineFiled,
-                            onDeleteDeadline = crmViewModel::deleteDeadline,
-                            onCreateDocument = crmViewModel::createDocument,
-                            onToggleDocumentShare = crmViewModel::toggleDocumentShare,
-                            onDeleteDocument = crmViewModel::deleteDocument,
-                            onCreateCommunication = crmViewModel::createCommunication,
-                            onUpdateCommunication = crmViewModel::updateCommunication,
-                            onDeleteCommunication = crmViewModel::deleteCommunication,
+                            onCreateRequest = workspaceViewModel::createRequest,
+                            onUpdateRequest = workspaceViewModel::updateRequest,
+                            onAdvanceRequestStatus = workspaceViewModel::advanceRequestStatus,
+                            onDeleteRequest = workspaceViewModel::deleteRequest,
+                            onCreateDeadline = workspaceViewModel::createDeadline,
+                            onMarkDeadlineFiled = workspaceViewModel::markDeadlineFiled,
+                            onDeleteDeadline = workspaceViewModel::deleteDeadline,
+                            onCreateDocument = workspaceViewModel::createDocument,
+                            onUploadLocalDocument = workspaceViewModel::createLocalDocumentAndEnqueueUpload,
+                            onToggleDocumentShare = workspaceViewModel::toggleDocumentShare,
+                            onDeleteDocument = workspaceViewModel::deleteDocument,
+                            onCreateCommunication = workspaceViewModel::createCommunication,
+                            onUpdateCommunication = workspaceViewModel::updateCommunication,
+                            onDeleteCommunication = workspaceViewModel::deleteCommunication,
                             onNavigateToStaffDepartments = { selectedTab = 6 },
                             onPostMessage = crmViewModel::postMessage
                         )
@@ -495,20 +562,20 @@ fun MainShellScreen(
                             strings = strings,
                             staffState = staffState,
                             departmentsState = departmentsState,
-                            onCreateStaff = crmViewModel::createStaffMember,
-                            onUpdateStaff = crmViewModel::updateStaffMember,
-                            onDeleteStaff = crmViewModel::deleteStaffMember,
-                            onCreateDepartment = crmViewModel::createDepartment,
-                            onUpdateDepartment = crmViewModel::updateDepartment,
-                            onDeleteDepartment = crmViewModel::deleteDepartment
+                            onCreateStaff = staffViewModel::createStaffMember,
+                            onUpdateStaff = staffViewModel::updateStaffMember,
+                            onDeleteStaff = staffViewModel::deleteStaffMember,
+                            onCreateDepartment = staffViewModel::createDepartment,
+                            onUpdateDepartment = staffViewModel::updateDepartment,
+                            onDeleteDepartment = staffViewModel::deleteDepartment
                         )
                         3 -> PaymentsScreen(
                             strings = strings,
                             paymentsState = paymentsState,
                             clients = clientsList,
                             isGatewayConfigured = paymentGatewayConfigured,
-                            onCreatePayment = crmViewModel::createPayment,
-                            onConfirmPaid = crmViewModel::confirmPaymentPaid,
+                            onCreatePayment = paymentsViewModel::createPayment,
+                            onConfirmPaid = paymentsViewModel::confirmPaymentPaid,
                             onPostMessage = crmViewModel::postMessage
                         )
                         4 -> SupportScreen(

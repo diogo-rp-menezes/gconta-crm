@@ -473,6 +473,15 @@ fun WorkspaceDocumentsListContent(
                     ) {
                         DriveSyncStatusBadge(doc.driveSyncStatus)
                     }
+                    if (doc.driveSyncStatus == "FAILED" && doc.driveSyncError.isNotBlank()) {
+                        Text(
+                            text = doc.driveSyncError,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

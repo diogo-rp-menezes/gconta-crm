@@ -123,6 +123,7 @@ fun WorkspaceScreen(
     onMarkDeadlineFiled: (String) -> Unit,
     onDeleteDeadline: (String) -> Unit,
     onCreateDocument: (SharedDocument) -> Unit,
+    onUploadLocalDocument: (Uri, String, String, Long) -> Unit = { _, _, _, _ -> },
     onToggleDocumentShare: (SharedDocument) -> Unit,
     onDeleteDocument: (String) -> Unit,
     onCreateCommunication: (CommunicationLog) -> Unit,
@@ -175,19 +176,7 @@ fun WorkspaceScreen(
                 }
             }
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            onCreateDocument(
-                SharedDocument(
-                    clientName = "Cliente Drive/Arquivo",
-                    title = fileName.take(120),
-                    category = "FISCAL",
-                    sourceType = if (uri.toString().contains("drive", ignoreCase = true)) "GOOGLE_DRIVE" else "LOCAL_ATTACHMENT",
-                    driveFileId = uri.lastPathSegment.orEmpty().take(120),
-                    driveUrl = uri.toString().take(500),
-                    mimeType = mime.take(100),
-                    fileSizeBytes = fileSize,
-                    sharedWithClient = true
-                )
-            )
+            onUploadLocalDocument(uri, fileName, mime, fileSize)
         }
     }
 

@@ -551,7 +551,7 @@ class CrmRepository(
 
     // --- Shared Documents & Google Drive ---
 
-    suspend fun addSharedDocument(doc: SharedDocument): Result<Unit> =
+    suspend fun addSharedDocument(doc: SharedDocument): Result<String> =
         documentRepo.addSharedDocument(doc)
             .onSuccess {
                 val uid = auth.currentUser?.uid ?: return@onSuccess

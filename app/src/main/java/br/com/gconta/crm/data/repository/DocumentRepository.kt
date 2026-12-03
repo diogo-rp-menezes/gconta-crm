@@ -54,7 +54,7 @@ class DocumentRepository(
                 throw error
             }
 
-    suspend fun addSharedDocument(doc: SharedDocument): Result<Unit> {
+    suspend fun addSharedDocument(doc: SharedDocument): Result<String> {
         return try {
             val uid = requireUserId()
             val cleanClient = doc.clientName.trim()
@@ -80,7 +80,7 @@ class DocumentRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(payload).await()
-            Result.success(Unit)
+            Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
