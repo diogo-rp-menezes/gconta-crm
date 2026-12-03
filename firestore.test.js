@@ -975,3 +975,117 @@ test("AI chat_sessions & messages: active owner CRUD allowed, cross-user denied"
   await assertSucceeds(sessionRef.delete());
 });
 
+test("Multi-tenant offices/{officeId}: shared staff access within same office and strict cross-office isolation", async () => {
+  const officeA = "office_alpha";
+  const officeB = "office_beta";
+  const now = new Date(Date.now() - 1000);
+
+  // Seed offices using rules-disabled admin context
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const adminDb = ctx.firestore();
+    await adminDb.collection("offices").doc(officeA).set({
+      name: "Escritório Alpha",
+      cnpj: "12.345.678/0001-90",
+      ownerUid: ALICE_UID,
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+    await adminDb.collection("offices").doc(officeB).set({
+      name: "Escritório Beta",
+      cnpj: "98.765.432/0001-10",
+      ownerUid: BOB_UID,
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
+
+  const aliceAdminDb = testEnv.authenticatedContext(ALICE_UID, {
+    email: "alice@alpha.com",
+    email_verified: true,
+    officeId: officeA,
+    role: "ADMIN",
+  }).firestore();
+
+  const carolAccountantDb = testEnv.authenticatedContext("carol_789", {
+    email: "carol@alpha.com",
+    email_verified: true,
+    officeId: officeA,
+    role: "ACCOUNTANT",
+  }).firestore();
+
+  const bobOtherOfficeDb = testEnv.authenticatedContext(BOB_UID, {
+    email: "bob@beta.com",
+    email_verified: true,
+    officeId: officeB,
+    role: "ADMIN",
+  }).firestore();
+
+  // Direct client creation of /offices/{id} is denied (must use Cloud Function)
+  await assertFails(
+    aliceAdminDb.collection("offices").doc("office_rogue").set({
+      name: "Rogue",
+      cnpj: "",
+      ownerUid: ALICE_UID,
+      active: true,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice (ADMIN of officeA) creates a client inside officeA
+  const clientRef = aliceAdminDb.collection("offices").doc(officeA).collection("clients").doc("cli_shared_1");
+  await assertSucceeds(
+    clientRef.set({
+      userId: ALICE_UID,
+      companyName: "Cliente Compartilhado Ltda",
+      tradeName: "Compartilhado",
+      cnpj: "11.222.333/0001-81",
+      email: "contato@compartilhado.com",
+      phone: "(61) 99999-0000",
+      taxRegime: "SIMPLES",
+      accountantOwner: "Carol",
+      monthlyFeeBrl: 3200.0,
+      active: true,
+      notes: "",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Carol (ACCOUNTANT in same officeA) can read and update the shared client, but cannot delete (ADMIN only)
+  const carolClientRef = carolAccountantDb.collection("offices").doc(officeA).collection("clients").doc("cli_shared_1");
+  await assertSucceeds(carolClientRef.get());
+  await assertSucceeds(
+    carolClientRef.update({
+      notes: "Conferido pela contadora Carol",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(carolClientRef.delete());
+
+  // Bob (ADMIN of officeB) is strictly denied access to officeA data
+  await assertFails(
+    bobOtherOfficeDb.collection("offices").doc(officeA).collection("clients").doc("cli_shared_1").get()
+  );
+  await assertFails(
+    bobOtherOfficeDb.collection("offices").doc(officeA).collection("clients").get()
+  );
+
+  // Office audit_logs are strictly immutable
+  const auditRef = aliceAdminDb.collection("offices").doc(officeA).collection("audit_logs").doc("log_1");
+  await assertSucceeds(
+    auditRef.set({
+      userId: ALICE_UID,
+      actorEmail: "alice@alpha.com",
+      action: "CREATE_CLIENT",
+      targetType: "CLIENT_RECORD",
+      details: "Cliente Compartilhado Ltda",
+      complianceStandard: "LGPD",
+      createdAt: now,
+    })
+  );
+  await assertFails(auditRef.delete());
+});
+

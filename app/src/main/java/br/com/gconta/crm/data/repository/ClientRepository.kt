@@ -18,7 +18,8 @@ import kotlinx.coroutines.tasks.await
 
 class ClientRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val officeIdProvider: () -> String = { "" }
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
@@ -32,8 +33,8 @@ class ClientRepository(
 
     // --- Real-time Streams ---
 
-    fun observeClients(userId: String): Flow<List<ClientRecord>> =
-        db.collection("users").document(userId).collection("clients")
+    fun observeClients(userId: String, officeId: String = officeIdProvider()): Flow<List<ClientRecord>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("clients")
             .snapshots()
             .map { snap ->
                 snap.toObjects(ClientRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -51,7 +52,7 @@ class ClientRepository(
             val uid = requireUserId()
             val cleanCompany = client.companyName.trim()
             require(cleanCompany.length in 2..120) { "Razão Social must be 2..120 chars" }
-            val docRef = db.collection("users").document(uid).collection("clients").document()
+            val docRef = TenantPathResolver.rootDoc(db, uid, officeIdProvider()).collection("clients").document()
             path = docRef.path
             val payload = mapOf(
                 "userId" to uid,
@@ -111,7 +112,7 @@ class ClientRepository(
             require(client.id.isNotBlank()) { "Client ID required for update" }
             val cleanCompany = client.companyName.trim()
             require(cleanCompany.length in 2..120) { "Razão Social must be 2..120 chars" }
-            path = "users/$uid/clients/${client.id}"
+            path = TenantPathResolver.documentPath(uid, "clients", client.id, officeIdProvider())
             db.document(path).update(
                 mapOf(
                     "companyName" to cleanCompany,
@@ -167,7 +168,7 @@ class ClientRepository(
         return try {
             val uid = requireUserId()
             require(clientId.isNotBlank())
-            path = "users/$uid/clients/$clientId"
+            path = TenantPathResolver.documentPath(uid, "clients", clientId, officeIdProvider())
             db.document(path).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {

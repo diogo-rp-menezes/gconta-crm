@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 class ClientsViewModel(
     private val repository: CrmRepository,
     val currentUserId: String,
+    val officeId: String = "",
     private val onMessage: (String) -> Unit
 ) : ViewModel() {
 
@@ -22,7 +23,7 @@ class ClientsViewModel(
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
     val clients: StateFlow<UiState<List<ClientRecord>>> =
-        repository.observeClients(currentUserId)
+        repository.observeClients(currentUserId, officeId)
             .toUiStateFlow(TAG, "clients")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 

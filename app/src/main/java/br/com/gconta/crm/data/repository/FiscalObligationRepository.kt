@@ -18,7 +18,8 @@ import kotlinx.coroutines.tasks.await
 
 class FiscalObligationRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val officeIdProvider: () -> String = { "" }
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
@@ -32,8 +33,8 @@ class FiscalObligationRepository(
 
     // --- Real-time Streams ---
 
-    fun observeDeadlines(userId: String): Flow<List<TaxDeadline>> =
-        db.collection("users").document(userId).collection("tax_deadlines")
+    fun observeDeadlines(userId: String, officeId: String = officeIdProvider()): Flow<List<TaxDeadline>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("tax_deadlines")
             .snapshots()
             .map { snap ->
                 snap.toObjects(TaxDeadline::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -54,7 +55,7 @@ class FiscalObligationRepository(
             require(cleanClient.length in 2..100) { "Client name must be 2..100 chars" }
             require(cleanCode.length in 2..30) { "Obligation code must be 2..30 chars" }
 
-            val docRef = db.collection("users").document(uid).collection("tax_deadlines").document()
+            val docRef = TenantPathResolver.rootDoc(db, uid, officeIdProvider()).collection("tax_deadlines").document()
             path = docRef.path
             val payload = mapOf(
                 "userId" to uid,
@@ -82,7 +83,7 @@ class FiscalObligationRepository(
         return try {
             val uid = requireUserId()
             require(deadlineId.isNotBlank())
-            path = "users/$uid/tax_deadlines/$deadlineId"
+            path = TenantPathResolver.documentPath(uid, "tax_deadlines", deadlineId, officeIdProvider())
             db.document(path).update(
                 mapOf(
                     "status" to status,
@@ -106,7 +107,7 @@ class FiscalObligationRepository(
         return try {
             val uid = requireUserId()
             require(deadlineId.isNotBlank())
-            path = "users/$uid/tax_deadlines/$deadlineId"
+            path = TenantPathResolver.documentPath(uid, "tax_deadlines", deadlineId, officeIdProvider())
             db.document(path).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {

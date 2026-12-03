@@ -55,6 +55,44 @@ service cloud.firestore {
       return isOwner(userId) && isNotSuspended(userId);
     }
 
+    // --- Multi-Tenant Office Helpers (Custom Claims + Firestore profile fallback) ---
+    function belongsToOffice(officeId) {
+      return isSignedIn() &&
+             isValidId(officeId) &&
+             isNotSuspended(request.auth.uid) &&
+             (
+               ('officeId' in request.auth.token && request.auth.token.officeId == officeId) ||
+               (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.officeId == officeId)
+             );
+    }
+
+    function isOfficeStaffMember(officeId) {
+      return belongsToOffice(officeId) &&
+             (
+               ('role' in request.auth.token && request.auth.token.role in ['ADMIN', 'ACCOUNTANT', 'AUDITOR']) ||
+               (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['ADMIN', 'ACCOUNTANT', 'AUDITOR'])
+             );
+    }
+
+    function isOfficeAdmin(officeId) {
+      return isBootstrappedAdmin() ||
+             (belongsToOffice(officeId) &&
+              (
+                ('role' in request.auth.token && request.auth.token.role == 'ADMIN') ||
+                (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                 get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'ADMIN')
+              ));
+    }
+
+    function isValidOfficeRecord(data) {
+      return data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+             (!('cnpj' in data) || (data.cnpj is string && data.cnpj.size() <= 20)) &&
+             data.ownerUid is string && data.ownerUid.size() >= 1 && data.ownerUid.size() <= 128 &&
+             data.active is bool;
+    }
+
     function isValidTimestamp(ts) {
       return ts is timestamp && ts <= request.time;
     }
@@ -66,6 +104,7 @@ service cloud.firestore {
              data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
              data.role in ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'CLIENT'] &&
+             (!('officeId' in data) || (data.officeId is string && data.officeId.size() <= 128)) &&
              data.active is bool &&
              (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
              data.twoFactorEnabled is bool &&
@@ -257,7 +296,7 @@ service cloud.firestore {
                        incoming().userId == request.auth.uid &&
                          (incoming().role == 'CLIENT' || (incoming().role == 'ADMIN' && isBootstrappedAdmin())) &&
                        incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'active', 'twoFactorEnabled', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'active', 'fcmToken', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'officeId', 'active', 'fcmToken', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt) &&
                        isValidUserProfile(incoming());
@@ -269,7 +308,7 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        isValidTimestamp(incoming().updatedAt) &&
                        (
-                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName', 'updatedAt'])) ||
+                         (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'officeId', 'active', 'displayName', 'updatedAt'])) ||
                          (isActiveOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fcmToken', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'updatedAt']))
                        );
 
@@ -526,6 +565,163 @@ service cloud.firestore {
                            isValidChatMessage(incoming());
           allow delete: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId) && isActiveOwner(userId);
         }
+      }
+    }
+
+    // --- Multi-Tenant Accounting Office Root (/offices/{officeId}) ---
+    match /offices/{officeId} {
+      allow get: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if false; // Created exclusively by trusted Cloud Function (createOffice)
+      allow update: if isValidId(officeId) &&
+                       isOfficeAdmin(officeId) &&
+                       isValidOfficeRecord(incoming()) &&
+                       incoming().ownerUid == existing().ownerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       isValidTimestamp(incoming().updatedAt) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'cnpj', 'active', 'updatedAt']);
+      allow delete: if false;
+
+      match /clients/{clientId} {
+        allow get: if isValidId(officeId) && isValidId(clientId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow list: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(clientId) &&
+                         isOfficeStaffMember(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidClientRecord(incoming());
+        allow update: if isValidId(officeId) && isValidId(clientId) &&
+                         isOfficeStaffMember(officeId) &&
+                         isValidClientRecord(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt);
+        allow delete: if isValidId(officeId) && isValidId(clientId) && isOfficeAdmin(officeId);
+      }
+
+      match /departments/{deptId} {
+        allow get, list: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(deptId) &&
+                         isOfficeStaffMember(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidDepartmentRecord(incoming());
+        allow update: if isValidId(officeId) && isValidId(deptId) &&
+                         isOfficeStaffMember(officeId) &&
+                         isValidDepartmentRecord(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt);
+        allow delete: if isValidId(officeId) && isValidId(deptId) && isOfficeAdmin(officeId);
+      }
+
+      match /staff_members/{staffId} {
+        allow get, list: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(staffId) &&
+                         isOfficeStaffMember(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidStaffMember(incoming());
+        allow update: if isValidId(officeId) && isValidId(staffId) &&
+                         isOfficeStaffMember(officeId) &&
+                         isValidStaffMember(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt);
+        allow delete: if isValidId(officeId) && isValidId(staffId) && isOfficeAdmin(officeId);
+      }
+
+      match /client_requests/{requestId} {
+        allow get, list: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(requestId) &&
+                         belongsToOffice(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidClientRequest(incoming());
+        allow update: if isValidId(officeId) && isValidId(requestId) &&
+                         isValidClientRequest(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (isOfficeAdmin(officeId) || (belongsToOffice(officeId) && existing().status != 'COMPLETED'));
+        allow delete: if isValidId(officeId) && isValidId(requestId) && isOfficeStaffMember(officeId);
+      }
+
+      match /tax_deadlines/{deadlineId} {
+        allow get, list: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(deadlineId) &&
+                         isOfficeStaffMember(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidTaxDeadline(incoming());
+        allow update: if isValidId(officeId) && isValidId(deadlineId) &&
+                         isOfficeStaffMember(officeId) &&
+                         isValidTaxDeadline(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt);
+        allow delete: if isValidId(officeId) && isValidId(deadlineId) && isOfficeStaffMember(officeId);
+      }
+
+      match /shared_documents/{docId} {
+        allow get, list: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(docId) &&
+                         belongsToOffice(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidSharedDocument(incoming());
+        allow update: if isValidId(officeId) && isValidId(docId) &&
+                         belongsToOffice(officeId) &&
+                         isValidSharedDocument(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt);
+        allow delete: if isValidId(officeId) && isValidId(docId) && isOfficeStaffMember(officeId);
+      }
+
+      match /communications/{commId} {
+        allow get, list: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(commId) &&
+                         belongsToOffice(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidCommunicationLog(incoming());
+        allow update: if isValidId(officeId) && isValidId(commId) &&
+                         isOfficeStaffMember(officeId) &&
+                         isValidCommunicationLog(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt);
+        allow delete: if isValidId(officeId) && isValidId(commId) && isOfficeStaffMember(officeId);
+      }
+
+      match /payments/{paymentId} {
+        allow get, list: if isValidId(officeId) && (belongsToOffice(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(paymentId) &&
+                         isOfficeStaffMember(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().gatewayProvider != 'ASAAS' &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         isValidPaymentTransaction(incoming());
+        allow update: if isValidId(officeId) && isValidId(paymentId) &&
+                         isValidPaymentTransaction(incoming()) &&
+                         incoming().createdAt == existing().createdAt &&
+                         isValidTimestamp(incoming().updatedAt) &&
+                         (isOfficeAdmin(officeId) || (isOfficeStaffMember(officeId) && existing().gatewayProvider != 'ASAAS' && existing().status != 'PAID'));
+        allow delete: if isValidId(officeId) && isValidId(paymentId) && isOfficeAdmin(officeId);
+      }
+
+      match /audit_logs/{logId} {
+        allow get, list: if isValidId(officeId) && (isOfficeStaffMember(officeId) || isBootstrappedAdmin());
+        allow create: if isValidId(officeId) && isValidId(logId) &&
+                         belongsToOffice(officeId) &&
+                         incoming().userId == request.auth.uid &&
+                         isValidTimestamp(incoming().createdAt) &&
+                         isValidAuditLog(incoming());
+        allow update: if false;
+        allow delete: if false;
       }
     }
   }

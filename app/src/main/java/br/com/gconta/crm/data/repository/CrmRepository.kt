@@ -7,6 +7,7 @@ import br.com.gconta.crm.data.model.ClientRecord
 import br.com.gconta.crm.data.model.ClientRequest
 import br.com.gconta.crm.data.model.CommunicationLog
 import br.com.gconta.crm.data.model.DepartmentRecord
+import br.com.gconta.crm.data.model.OfficeRecord
 import br.com.gconta.crm.data.model.PaymentTransaction
 import br.com.gconta.crm.data.model.SharedDocument
 import br.com.gconta.crm.data.model.StaffMember
@@ -32,11 +33,14 @@ class CrmRepository(
     private val auth: FirebaseAuth = Firebase.auth,
     private val context: Context? = null
 ) {
-    private val clientRepo = ClientRepository(db, auth)
-    private val staffDeptRepo = StaffDepartmentRepository(db, auth)
-    private val fiscalRepo = FiscalObligationRepository(db, auth)
-    private val billingRepo = FinancialBillingRepository(db, auth)
-    private val documentRepo = DocumentRepository(db, auth, context?.applicationContext)
+    @Volatile
+    var activeOfficeId: String = ""
+
+    private val clientRepo = ClientRepository(db, auth) { activeOfficeId }
+    private val staffDeptRepo = StaffDepartmentRepository(db, auth) { activeOfficeId }
+    private val fiscalRepo = FiscalObligationRepository(db, auth) { activeOfficeId }
+    private val billingRepo = FinancialBillingRepository(db, auth) { activeOfficeId }
+    private val documentRepo = DocumentRepository(db, auth, context?.applicationContext) { activeOfficeId }
 
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
@@ -78,40 +82,50 @@ class CrmRepository(
                 throw error
             }
 
-    fun observeClients(userId: String): Flow<List<ClientRecord>> =
-        clientRepo.observeClients(userId)
+    fun observeOffice(officeId: String): Flow<OfficeRecord?> =
+        db.collection("offices").document(officeId)
+            .snapshots()
+            .map { it.toObject(OfficeRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) }
+            .catch { error ->
+                if (error is CancellationException && error.cause == null) throw error
+                handleFirestoreError(error, OperationType.GET, "offices/$officeId")
+                throw error
+            }
 
-    fun observeDepartments(userId: String): Flow<List<DepartmentRecord>> =
-        staffDeptRepo.observeDepartments(userId)
+    fun observeClients(userId: String, officeId: String = activeOfficeId): Flow<List<ClientRecord>> =
+        clientRepo.observeClients(userId, officeId)
 
-    fun observeStaffMembers(userId: String): Flow<List<StaffMember>> =
-        staffDeptRepo.observeStaffMembers(userId)
+    fun observeDepartments(userId: String, officeId: String = activeOfficeId): Flow<List<DepartmentRecord>> =
+        staffDeptRepo.observeDepartments(userId, officeId)
 
-    fun observeRequests(userId: String): Flow<List<ClientRequest>> =
-        db.collection("users").document(userId).collection("client_requests")
+    fun observeStaffMembers(userId: String, officeId: String = activeOfficeId): Flow<List<StaffMember>> =
+        staffDeptRepo.observeStaffMembers(userId, officeId)
+
+    fun observeRequests(userId: String, officeId: String = activeOfficeId): Flow<List<ClientRequest>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("client_requests")
             .snapshots()
             .map { snap ->
                 snap.toObjects(ClientRequest::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
             }
 
-    fun observeDeadlines(userId: String): Flow<List<TaxDeadline>> =
-        fiscalRepo.observeDeadlines(userId)
+    fun observeDeadlines(userId: String, officeId: String = activeOfficeId): Flow<List<TaxDeadline>> =
+        fiscalRepo.observeDeadlines(userId, officeId)
 
-    fun observeDocuments(userId: String): Flow<List<SharedDocument>> =
-        documentRepo.observeDocuments(userId)
+    fun observeDocuments(userId: String, officeId: String = activeOfficeId): Flow<List<SharedDocument>> =
+        documentRepo.observeDocuments(userId, officeId)
 
-    fun observeCommunications(userId: String): Flow<List<CommunicationLog>> =
-        db.collection("users").document(userId).collection("communications")
+    fun observeCommunications(userId: String, officeId: String = activeOfficeId): Flow<List<CommunicationLog>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("communications")
             .snapshots()
             .map { snap ->
                 snap.toObjects(CommunicationLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
             }
 
-    fun observePayments(userId: String): Flow<List<PaymentTransaction>> =
-        billingRepo.observePayments(userId)
+    fun observePayments(userId: String, officeId: String = activeOfficeId): Flow<List<PaymentTransaction>> =
+        billingRepo.observePayments(userId, officeId)
 
-    fun observeAuditLogs(userId: String): Flow<List<AuditLog>> =
-        db.collection("users").document(userId).collection("audit_logs")
+    fun observeAuditLogs(userId: String, officeId: String = activeOfficeId): Flow<List<AuditLog>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("audit_logs")
             .snapshots()
             .map { snap ->
                 snap.toObjects(AuditLog::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -437,7 +451,7 @@ class CrmRepository(
             require(cleanTitle.length in 2..120) { "Title must be 2..120 chars" }
             val resolvedStaffName = request.staffName.trim().ifBlank { request.assignedTo.trim() }.take(100)
 
-            val docRef = db.collection("users").document(uid).collection("client_requests").document()
+            val docRef = TenantPathResolver.rootDoc(db, uid, activeOfficeId).collection("client_requests").document()
             path = docRef.path
             val payload = mapOf(
                 "userId" to uid,
@@ -481,7 +495,7 @@ class CrmRepository(
             require(cleanClient.length in 2..100)
             require(cleanTitle.length in 2..120)
             val resolvedStaffName = request.staffName.trim().ifBlank { request.assignedTo.trim() }.take(100)
-            path = "users/$uid/client_requests/${request.id}"
+            path = TenantPathResolver.documentPath(uid, "client_requests", request.id, activeOfficeId)
             db.document(path).update(
                 mapOf(
                     "clientId" to request.clientId.trim().take(128),
@@ -518,7 +532,7 @@ class CrmRepository(
         return try {
             val uid = requireUserId()
             require(requestId.isNotBlank())
-            path = "users/$uid/client_requests/$requestId"
+            path = TenantPathResolver.documentPath(uid, "client_requests", requestId, activeOfficeId)
             db.document(path).update(
                 mapOf(
                     "status" to newStatus,
@@ -596,7 +610,7 @@ class CrmRepository(
         return try {
             val uid = requireUserId()
             require(docId.isNotBlank())
-            path = "users/$uid/$collection/$docId"
+            path = TenantPathResolver.documentPath(uid, collection, docId, activeOfficeId)
             db.document(path).delete().await()
             appendAuditLogInternal(uid, action, targetType, "Deleted $docId", "LGPD")
             Result.success(Unit)
@@ -621,7 +635,7 @@ class CrmRepository(
             require(cleanSubject.length in 2..150)
             require(cleanSummary.length in 2..1500)
 
-            val docRef = db.collection("users").document(uid).collection("communications").document()
+            val docRef = TenantPathResolver.rootDoc(db, uid, activeOfficeId).collection("communications").document()
             path = docRef.path
             val payload = mapOf(
                 "userId" to uid,
@@ -662,7 +676,7 @@ class CrmRepository(
             require(cleanClient.length in 2..100)
             require(cleanSubject.length in 2..150)
             require(cleanSummary.length in 2..1500)
-            path = "users/$uid/communications/${log.id}"
+            path = TenantPathResolver.documentPath(uid, "communications", log.id, activeOfficeId)
             db.document(path).update(
                 mapOf(
                     "clientId" to log.clientId.trim().take(128),
@@ -736,7 +750,7 @@ class CrmRepository(
         details: String,
         standard: String
     ) {
-        val docRef = db.collection("users").document(userId).collection("audit_logs").document()
+        val docRef = TenantPathResolver.rootDoc(db, userId, activeOfficeId).collection("audit_logs").document()
         docRef.set(
             mapOf(
                 "userId" to userId,

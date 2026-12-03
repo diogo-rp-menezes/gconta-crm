@@ -94,7 +94,7 @@ jobs:
           cd functions
           npm ci
           node --check index.js
-          node --test alerts.test.js
+          node --test alerts.test.js tenancy.test.js
 
       - name: Run Firestore rules tests
         run: |

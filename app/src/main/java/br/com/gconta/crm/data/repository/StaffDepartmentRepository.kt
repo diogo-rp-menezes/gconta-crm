@@ -19,7 +19,8 @@ import kotlinx.coroutines.tasks.await
 
 class StaffDepartmentRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val officeIdProvider: () -> String = { "" }
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
@@ -33,8 +34,8 @@ class StaffDepartmentRepository(
 
     // --- Real-time Streams ---
 
-    fun observeDepartments(userId: String): Flow<List<DepartmentRecord>> =
-        db.collection("users").document(userId).collection("departments")
+    fun observeDepartments(userId: String, officeId: String = officeIdProvider()): Flow<List<DepartmentRecord>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("departments")
             .snapshots()
             .map { snap ->
                 snap.toObjects(DepartmentRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -44,8 +45,8 @@ class StaffDepartmentRepository(
                 throw error
             }
 
-    fun observeStaffMembers(userId: String): Flow<List<StaffMember>> =
-        db.collection("users").document(userId).collection("staff_members")
+    fun observeStaffMembers(userId: String, officeId: String = officeIdProvider()): Flow<List<StaffMember>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("staff_members")
             .snapshots()
             .map { snap ->
                 snap.toObjects(StaffMember::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -65,7 +66,7 @@ class StaffDepartmentRepository(
             val cleanCode = dept.code.trim().uppercase()
             require(cleanName.length in 2..80) { "Department name must be 2..80 chars" }
             require(cleanCode.length in 1..16) { "Department code must be 1..16 chars" }
-            val docRef = db.collection("users").document(uid).collection("departments").document()
+            val docRef = TenantPathResolver.rootDoc(db, uid, officeIdProvider()).collection("departments").document()
             path = docRef.path
             val payload = mapOf(
                 "userId" to uid,
@@ -97,7 +98,7 @@ class StaffDepartmentRepository(
             val cleanCode = dept.code.trim().uppercase()
             require(cleanName.length in 2..80)
             require(cleanCode.length in 1..16)
-            path = "users/$uid/departments/${dept.id}"
+            path = TenantPathResolver.documentPath(uid, "departments", dept.id, officeIdProvider())
             db.document(path).update(
                 mapOf(
                     "name" to cleanName,
@@ -123,7 +124,7 @@ class StaffDepartmentRepository(
         return try {
             val uid = requireUserId()
             require(deptId.isNotBlank())
-            path = "users/$uid/departments/$deptId"
+            path = TenantPathResolver.documentPath(uid, "departments", deptId, officeIdProvider())
             db.document(path).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -143,7 +144,7 @@ class StaffDepartmentRepository(
             val cleanRole = staff.roleTitle.trim()
             require(cleanName.length in 2..100) { "Staff full name must be 2..100 chars" }
             require(cleanRole.length in 2..80) { "Role title must be 2..80 chars" }
-            val docRef = db.collection("users").document(uid).collection("staff_members").document()
+            val docRef = TenantPathResolver.rootDoc(db, uid, officeIdProvider()).collection("staff_members").document()
             path = docRef.path
             val payload = mapOf(
                 "userId" to uid,
@@ -177,7 +178,7 @@ class StaffDepartmentRepository(
             val cleanRole = staff.roleTitle.trim()
             require(cleanName.length in 2..100)
             require(cleanRole.length in 2..80)
-            path = "users/$uid/staff_members/${staff.id}"
+            path = TenantPathResolver.documentPath(uid, "staff_members", staff.id, officeIdProvider())
             db.document(path).update(
                 mapOf(
                     "fullName" to cleanName,
@@ -205,7 +206,7 @@ class StaffDepartmentRepository(
         return try {
             val uid = requireUserId()
             require(staffId.isNotBlank())
-            path = "users/$uid/staff_members/$staffId"
+            path = TenantPathResolver.documentPath(uid, "staff_members", staffId, officeIdProvider())
             db.document(path).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {

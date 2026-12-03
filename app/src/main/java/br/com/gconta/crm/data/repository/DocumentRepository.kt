@@ -30,7 +30,8 @@ import java.util.concurrent.TimeUnit
 class DocumentRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth,
-    private val context: Context? = null
+    private val context: Context? = null,
+    private val officeIdProvider: () -> String = { "" }
 ) {
     constructor(context: Context) : this(
         db = FirebaseFirestore.getInstance(
@@ -43,8 +44,8 @@ class DocumentRepository(
         auth.currentUser?.uid
             ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
 
-    fun observeDocuments(userId: String): Flow<List<SharedDocument>> =
-        db.collection("users").document(userId).collection("shared_documents")
+    fun observeDocuments(userId: String, officeId: String = officeIdProvider()): Flow<List<SharedDocument>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("shared_documents")
             .snapshots()
             .map { snap ->
                 snap.toObjects(SharedDocument::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -62,7 +63,7 @@ class DocumentRepository(
             require(cleanClient.length in 2..100)
             require(cleanTitle.length in 2..120)
 
-            val docRef = db.collection("users").document(uid).collection("shared_documents").document()
+            val docRef = TenantPathResolver.rootDoc(db, uid, officeIdProvider()).collection("shared_documents").document()
             val payload = mapOf(
                 "userId" to uid,
                 "clientName" to cleanClient,
@@ -92,7 +93,7 @@ class DocumentRepository(
         return try {
             val uid = requireUserId()
             require(docId.isNotBlank())
-            db.document("users/$uid/shared_documents/$docId").update(
+            db.document(TenantPathResolver.documentPath(uid, "shared_documents", docId, officeIdProvider())).update(
                 mapOf(
                     "sharedWithClient" to sharedWithClient,
                     "updatedAt" to FieldValue.serverTimestamp()
@@ -110,7 +111,7 @@ class DocumentRepository(
         return try {
             val uid = requireUserId()
             require(docId.isNotBlank())
-            db.document("users/$uid/shared_documents/$docId").delete().await()
+            db.document(TenantPathResolver.documentPath(uid, "shared_documents", docId, officeIdProvider())).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -138,6 +139,7 @@ class DocumentRepository(
                         "clientName" to upload.clientName,
                         "documentTitle" to upload.documentTitle,
                         "category" to upload.category,
+                        "officeId" to officeIdProvider(),
                         "oauthAccessToken" to oauthAccessToken
                     )
                 )

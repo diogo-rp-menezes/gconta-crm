@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Apartment
 import androidx.compose.material.icons.filled.AssignmentTurnedIn
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ContentCopy
@@ -61,6 +62,7 @@ import br.com.gconta.crm.core.ExportFormat
 import br.com.gconta.crm.core.ReportExporter
 import br.com.gconta.crm.data.model.AuditLog
 import br.com.gconta.crm.data.model.ClientRequest
+import br.com.gconta.crm.data.model.OfficeRecord
 import br.com.gconta.crm.data.model.PaymentTransaction
 import br.com.gconta.crm.data.model.TaxDeadline
 import br.com.gconta.crm.data.model.UiState
@@ -81,6 +83,7 @@ import java.util.Locale
 fun AdminComplianceScreen(
     strings: AppStrings,
     currentProfileState: UiState<UserProfile?>,
+    currentOfficeState: UiState<OfficeRecord?> = UiState.Success(null),
     adminUsersState: UiState<List<UserProfile>>,
     auditLogsState: UiState<List<AuditLog>>,
     requestsState: UiState<List<ClientRequest>>,
@@ -96,6 +99,7 @@ fun AdminComplianceScreen(
     onEnable2FA: (String) -> Unit,
     onDisable2FA: () -> Unit,
     onUpdateLgpdConsent: (Boolean) -> Unit,
+    onCreateOffice: (String, String) -> Unit = { _, _ -> },
     onUpdateUserRole: (String, String, String, Boolean) -> Unit,
     onRecordExportAudit: (String) -> Unit,
     onPostMessage: (String) -> Unit,
@@ -104,6 +108,7 @@ fun AdminComplianceScreen(
     val context = LocalContext.current
     val brlFormat = remember { NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR")) }
     val profile = (currentProfileState as? UiState.Success)?.data
+    val currentOffice = (currentOfficeState as? UiState.Success)?.data
     val adminUsers = (adminUsersState as? UiState.Success)?.data.orEmpty()
     val auditLogs = (auditLogsState as? UiState.Success)?.data.orEmpty()
     val requests = (requestsState as? UiState.Success)?.data.orEmpty()
@@ -112,6 +117,8 @@ fun AdminComplianceScreen(
 
     var otpInput by remember { mutableStateOf("") }
     var userSearch by remember { mutableStateOf("") }
+    var officeNameInput by remember { mutableStateOf("") }
+    var officeCnpjInput by remember { mutableStateOf("") }
 
     val is2faEnabled = twoFactorEnabled
 
@@ -156,6 +163,92 @@ fun AdminComplianceScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 0. Multi-Tenant Accounting Office Workspace Card
+        item(key = "office_multitenancy_card") {
+            val activeOfficeId = profile?.officeId?.trim().orEmpty()
+            BentoCard(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Filled.Apartment, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                text = "Escritório Multi-Tenant",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = if (activeOfficeId.isNotBlank()) {
+                                    currentOffice?.name?.ifBlank { activeOfficeId } ?: activeOfficeId
+                                } else {
+                                    "Modo conta individual (crie um escritório para compartilhar a carteira com a equipe)"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (activeOfficeId.isNotBlank()) {
+                        StatusBadge("MULTI-TENANT")
+                    }
+                }
+
+                if (activeOfficeId.isNotBlank()) {
+                    Text(
+                        text = buildString {
+                            append("ID: $activeOfficeId")
+                            if (!currentOffice?.cnpj.isNullOrBlank()) {
+                                append(" • CNPJ: ${currentOffice?.cnpj}")
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    OutlinedTextField(
+                        value = officeNameInput,
+                        onValueChange = { officeNameInput = it.take(120) },
+                        label = { Text("Nome do Escritório Contábil") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("office_name_input")
+                    )
+                    OutlinedTextField(
+                        value = officeCnpjInput,
+                        onValueChange = { officeCnpjInput = it.take(20) },
+                        label = { Text("CNPJ do Escritório (opcional)") },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("office_cnpj_input")
+                    )
+                    Button(
+                        onClick = {
+                            if (officeNameInput.trim().length >= 2) {
+                                onCreateOffice(officeNameInput.trim(), officeCnpjInput.trim())
+                            } else {
+                                onPostMessage("Informe o nome do escritório (mín. 2 caracteres).")
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("create_office_button")
+                    ) {
+                        Text("Criar Escritório Compartilhado")
+                    }
+                }
+            }
+        }
+
         // 1. Admin & Global Performance Bento Grid + Platform Activity Report (RBAC: ADMIN or AUDITOR only)
         if (canViewAdminAnalytics) {
             item {

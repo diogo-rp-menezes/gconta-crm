@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const { initializeApp } = require("firebase-admin/app");
+const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const { defineSecret } = require("firebase-functions/params");
@@ -7,6 +8,12 @@ const { HttpsError, onCall, onRequest } = require("firebase-functions/v2/https")
 const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { logger } = require("firebase-functions");
 const { classifyDeadlineAlert, classifyPaymentAlert, buildFcmMessage } = require("./alerts");
+const {
+  resolveTenantRootPath,
+  normalizeOfficeSlug,
+  isValidOfficeRole,
+  buildCustomClaims,
+} = require("./tenancy");
 
 const ASAAS_API_KEY = defineSecret("ASAAS_API_KEY");
 const ASAAS_WEBHOOK_TOKEN = defineSecret("ASAAS_WEBHOOK_TOKEN");
@@ -173,12 +180,7 @@ exports.createAsaasCharge = onCall(
     }
 
     const profileRef = DB.doc(`users/${uid}`);
-    const paymentRef = DB.doc(`users/${uid}/payments/${paymentId}`);
-    const attemptRef = DB.doc(`payment_attempts/${uid}_${paymentId}`);
-    const [profileSnap, clientSnap] = await Promise.all([
-      profileRef.get(),
-      DB.doc(`users/${uid}/clients/${clientId}`).get(),
-    ]);
+    const profileSnap = await profileRef.get();
     if (!profileSnap.exists || profileSnap.get("active") !== true) {
       throw new HttpsError("permission-denied", "A conta está inativa ou não possui perfil autorizado.");
     }
@@ -189,12 +191,18 @@ exports.createAsaasCharge = onCall(
       }
     }
     const profile = profileSnap.data();
+    const officeId = String(profile.officeId || "").trim();
+    const tenantRoot = resolveTenantRootPath(uid, officeId);
+    const paymentRef = DB.doc(`${tenantRoot}/payments/${paymentId}`);
+    const attemptRef = DB.doc(`payment_attempts/${officeId || uid}_${paymentId}`);
+    const clientSnap = await DB.doc(`${tenantRoot}/clients/${clientId}`).get();
+
     const isBootstrapAdmin = request.auth.token.email === "diretoria@gcontadf.com" &&
       request.auth.token.email_verified === true;
     if (!isBootstrapAdmin && !["ADMIN", "ACCOUNTANT"].includes(profile.role)) {
       throw new HttpsError("permission-denied", "Seu perfil não pode emitir cobranças.");
     }
-    if (!clientSnap.exists || clientSnap.get("userId") !== uid || clientSnap.get("active") !== true) {
+    if (!clientSnap.exists || clientSnap.get("active") !== true || (!officeId && clientSnap.get("userId") !== uid)) {
       throw new HttpsError("not-found", "O cliente não está ativo neste escritório.");
     }
     const client = clientSnap.data();
@@ -256,7 +264,7 @@ exports.createAsaasCharge = onCall(
             externalPaymentId: `local_${paymentId}`,
             updatedAt: Timestamp.now(),
           });
-          const auditRef = DB.collection(`users/${uid}/audit_logs`).doc();
+          const auditRef = DB.collection(`${tenantRoot}/audit_logs`).doc();
           transaction.set(auditRef, {
             userId: uid,
             actorEmail: String(profile.email || "").slice(0, 150),
@@ -316,7 +324,7 @@ exports.createAsaasCharge = onCall(
           externalPaymentId: externalPayment.id,
           updatedAt: Timestamp.now(),
         });
-        const auditRef = DB.collection(`users/${uid}/audit_logs`).doc();
+        const auditRef = DB.collection(`${tenantRoot}/audit_logs`).doc();
         transaction.set(auditRef, {
           userId: uid,
           actorEmail: String(profile.email || "").slice(0, 150),
@@ -527,5 +535,130 @@ exports.dailyFiscalAndBillingAlerts = onSchedule(
       paymentsScanned: paymentsSnap.size,
       sentCount,
     });
+  }
+);
+
+exports.createOffice = onCall(
+  {
+    region: "us-central1",
+    enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== "true",
+    maxInstances: 10,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Entre na sua conta para criar um escritório.");
+
+    const name = String(request.data?.name || "").trim();
+    const cnpj = String(request.data?.cnpj || "").trim().slice(0, 20);
+    if (name.length < 2 || name.length > 120) {
+      throw new HttpsError("invalid-argument", "O nome do escritório deve ter entre 2 e 120 caracteres.");
+    }
+
+    const userRef = DB.doc(`users/${uid}`);
+    const userSnap = await userRef.get();
+    if (!userSnap.exists || userSnap.get("active") !== true) {
+      throw new HttpsError("permission-denied", "Perfil de usuário inativo ou inexistente.");
+    }
+    const existingOfficeId = String(userSnap.get("officeId") || "").trim();
+    if (existingOfficeId) {
+      return { officeId: existingOfficeId, role: String(userSnap.get("role") || "ADMIN") };
+    }
+
+    const suffix = crypto.randomBytes(4).toString("hex");
+    const officeId = `${normalizeOfficeSlug(name)}_${suffix}`;
+    const officeRef = DB.doc(`offices/${officeId}`);
+    const actorEmail = String(userSnap.get("email") || request.auth.token.email || "").slice(0, 150);
+
+    await DB.runTransaction(async (tx) => {
+      tx.set(officeRef, {
+        name,
+        cnpj,
+        ownerUid: uid,
+        active: true,
+        createdAt: Timestamp.now(),
+        updatedAt: Timestamp.now(),
+      });
+      tx.update(userRef, {
+        officeId,
+        role: "ADMIN",
+        updatedAt: Timestamp.now(),
+      });
+      tx.set(DB.collection(`offices/${officeId}/audit_logs`).doc(), {
+        userId: uid,
+        actorEmail,
+        action: "CREATE_OFFICE",
+        targetType: "OFFICE",
+        details: `Created multi-tenant office ${name} (${officeId})`.slice(0, 500),
+        complianceStandard: "SECURITY",
+        createdAt: Timestamp.now(),
+      });
+    });
+
+    await getAuth(APP).setCustomUserClaims(uid, buildCustomClaims(officeId, "ADMIN"));
+    return { officeId, role: "ADMIN" };
+  }
+);
+
+exports.assignOfficeMember = onCall(
+  {
+    region: "us-central1",
+    enforceAppCheck: process.env.FUNCTIONS_EMULATOR !== "true",
+    maxInstances: 10,
+  },
+  async (request) => {
+    const uid = request.auth?.uid;
+    if (!uid) throw new HttpsError("unauthenticated", "Entre na sua conta.");
+
+    const targetUid = String(request.data?.targetUid || "").trim();
+    const role = String(request.data?.role || "").trim().toUpperCase();
+    const active = request.data?.active !== false;
+
+    if (!validId(targetUid)) {
+      throw new HttpsError("invalid-argument", "Identificador do usuário alvo inválido.");
+    }
+    if (!isValidOfficeRole(role)) {
+      throw new HttpsError("invalid-argument", "Papel inválido. Use ADMIN, ACCOUNTANT, AUDITOR ou CLIENT.");
+    }
+
+    const [callerSnap, targetSnap] = await Promise.all([
+      DB.doc(`users/${uid}`).get(),
+      DB.doc(`users/${targetUid}`).get(),
+    ]);
+    if (!callerSnap.exists || callerSnap.get("active") !== true) {
+      throw new HttpsError("permission-denied", "Conta do operador inativa.");
+    }
+    if (!targetSnap.exists) {
+      throw new HttpsError("not-found", "Usuário alvo não encontrado.");
+    }
+
+    const officeId = String(callerSnap.get("officeId") || "").trim();
+    const isBootstrapAdmin = request.auth.token.email === "diretoria@gcontadf.com" &&
+      request.auth.token.email_verified === true;
+    const isCallerAdmin = isBootstrapAdmin || callerSnap.get("role") === "ADMIN";
+    if (!officeId || !isCallerAdmin) {
+      throw new HttpsError("permission-denied", "Apenas administradores vinculados a um escritório podem gerenciar membros.");
+    }
+
+    const actorEmail = String(callerSnap.get("email") || "").slice(0, 150);
+    await DB.runTransaction(async (tx) => {
+      tx.update(DB.doc(`users/${targetUid}`), {
+        officeId,
+        role,
+        active,
+        updatedAt: Timestamp.now(),
+      });
+      tx.set(DB.collection(`offices/${officeId}/audit_logs`).doc(), {
+        userId: uid,
+        actorEmail,
+        action: "ASSIGN_OFFICE_MEMBER",
+        targetType: "USER_PROFILE",
+        details: `Assigned ${targetUid} to office ${officeId} as ${role} (active=${active})`.slice(0, 500),
+        complianceStandard: "SECURITY",
+        createdAt: Timestamp.now(),
+      });
+    });
+
+    await getAuth(APP).setCustomUserClaims(targetUid, buildCustomClaims(officeId, role));
+    return { officeId, targetUid, role, active };
   }
 );

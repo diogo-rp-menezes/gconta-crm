@@ -50,7 +50,8 @@ class AiSupportViewModel(
         prompt: String,
         languageCode: String,
         workspaceContextSummary: String = "",
-        userId: String = currentUserId
+        userId: String = currentUserId,
+        officeId: String = ""
     ) {
         val clean = prompt.trim()
         if (clean.isBlank() || _botState.value is AiBotState.Loading || _botState.value is AiBotState.Streaming) {
@@ -77,7 +78,8 @@ class AiSupportViewModel(
                     history = historySnapshot,
                     languageCode = languageCode,
                     workspaceContextSummary = workspaceContextSummary,
-                    userId = userId
+                    userId = userId,
+                    officeId = officeId
                 ).collect { accumulated ->
                     latestReply = accumulated
                     _botState.value = AiBotState.Streaming(accumulated)

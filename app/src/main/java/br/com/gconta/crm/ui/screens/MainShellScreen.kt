@@ -120,6 +120,10 @@ fun MainShellScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
+    val profileState by crmViewModel.userProfile.collectAsStateWithLifecycle()
+    val currentOfficeState by crmViewModel.currentOffice.collectAsStateWithLifecycle()
+    val activeOfficeId = (profileState as? UiState.Success)?.data?.officeId?.trim().orEmpty()
+
     val aiViewModel: AiSupportViewModel = viewModel(
         key = "ai_${crmViewModel.currentUserId}",
         factory = viewModelFactory {
@@ -135,12 +139,13 @@ fun MainShellScreen(
     )
 
     val clientsViewModel: ClientsViewModel = viewModel(
-        key = "clients_${crmViewModel.currentUserId}",
+        key = "clients_${crmViewModel.currentUserId}_$activeOfficeId",
         factory = viewModelFactory {
             initializer {
                 ClientsViewModel(
                     repository = crmViewModel.repository,
                     currentUserId = crmViewModel.currentUserId,
+                    officeId = activeOfficeId,
                     onMessage = crmViewModel::postMessage
                 )
             }
@@ -148,12 +153,13 @@ fun MainShellScreen(
     )
 
     val staffViewModel: StaffDepartmentsViewModel = viewModel(
-        key = "staff_${crmViewModel.currentUserId}",
+        key = "staff_${crmViewModel.currentUserId}_$activeOfficeId",
         factory = viewModelFactory {
             initializer {
                 StaffDepartmentsViewModel(
                     repository = crmViewModel.repository,
                     currentUserId = crmViewModel.currentUserId,
+                    officeId = activeOfficeId,
                     onMessage = crmViewModel::postMessage
                 )
             }
@@ -161,7 +167,7 @@ fun MainShellScreen(
     )
 
     val workspaceViewModel: WorkspaceViewModel = viewModel(
-        key = "workspace_${crmViewModel.currentUserId}",
+        key = "workspace_${crmViewModel.currentUserId}_$activeOfficeId",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
@@ -169,6 +175,7 @@ fun MainShellScreen(
                     context = app.applicationContext,
                     repository = crmViewModel.repository,
                     currentUserId = crmViewModel.currentUserId,
+                    officeId = activeOfficeId,
                     onMessage = crmViewModel::postMessage
                 )
             }
@@ -176,13 +183,14 @@ fun MainShellScreen(
     )
 
     val paymentsViewModel: PaymentsViewModel = viewModel(
-        key = "payments_${crmViewModel.currentUserId}",
+        key = "payments_${crmViewModel.currentUserId}_$activeOfficeId",
         factory = viewModelFactory {
             initializer {
                 PaymentsViewModel(
                     repository = crmViewModel.repository,
                     asaasFunctions = crmViewModel.asaasFunctions,
                     currentUserId = crmViewModel.currentUserId,
+                    officeId = activeOfficeId,
                     preferredLanguageProvider = { crmViewModel.preferredLanguage.value },
                     onMessage = crmViewModel::postMessage
                 )
@@ -190,7 +198,6 @@ fun MainShellScreen(
         }
     )
 
-    val profileState by crmViewModel.userProfile.collectAsStateWithLifecycle()
     val firebaseMfaEnabled by crmViewModel.twoFactorEnabled.collectAsStateWithLifecycle()
     val totpEnrollment by crmViewModel.totpEnrollment.collectAsStateWithLifecycle()
     val paymentGatewayConfigured by paymentsViewModel.paymentGatewayConfigured.collectAsStateWithLifecycle()
@@ -647,7 +654,8 @@ fun MainShellScreen(
                                         prompt = prompt,
                                         languageCode = currentLang,
                                         workspaceContextSummary = liveWorkspaceContext,
-                                        userId = crmViewModel.currentUserId
+                                        userId = crmViewModel.currentUserId,
+                                        officeId = activeOfficeId
                                     )
                                 },
                                 onClearChat = aiViewModel::clearConversation,
@@ -660,6 +668,7 @@ fun MainShellScreen(
                             AdminComplianceScreen(
                                 strings = strings,
                                 currentProfileState = profileState,
+                                currentOfficeState = currentOfficeState,
                                 adminUsersState = adminUsersState,
                                 auditLogsState = auditLogsState,
                                 requestsState = requestsState,
@@ -675,6 +684,7 @@ fun MainShellScreen(
                                 onEnable2FA = crmViewModel::completeTwoFactorEnrollment,
                                 onDisable2FA = { crmViewModel.disableTwoFactor(context, credentialManager) },
                                 onUpdateLgpdConsent = crmViewModel::updateLgpdConsent,
+                                onCreateOffice = crmViewModel::createOffice,
                                 onUpdateUserRole = crmViewModel::updateUserRole,
                                 onRecordExportAudit = crmViewModel::recordExportAudit,
                                 onPostMessage = crmViewModel::postMessage,

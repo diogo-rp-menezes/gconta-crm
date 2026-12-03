@@ -19,7 +19,8 @@ import kotlinx.coroutines.tasks.await
 
 class FinancialBillingRepository(
     private val db: FirebaseFirestore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth = Firebase.auth,
+    private val officeIdProvider: () -> String = { "" }
 ) {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
@@ -33,8 +34,8 @@ class FinancialBillingRepository(
 
     // --- Real-time Streams ---
 
-    fun observePayments(userId: String): Flow<List<PaymentTransaction>> =
-        db.collection("users").document(userId).collection("payments")
+    fun observePayments(userId: String, officeId: String = officeIdProvider()): Flow<List<PaymentTransaction>> =
+        TenantPathResolver.rootDoc(db, userId, officeId).collection("payments")
             .snapshots()
             .map { snap ->
                 snap.toObjects(PaymentTransaction::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -56,7 +57,7 @@ class FinancialBillingRepository(
             require(cleanDesc.length in 2..200)
             require(payment.amountBrl > 0.0)
 
-            val docRef = db.collection("users").document(uid).collection("payments").document()
+            val docRef = TenantPathResolver.rootDoc(db, uid, officeIdProvider()).collection("payments").document()
             path = docRef.path
             val pixPayload = if (payment.pixPayload.isBlank()) {
                 PixPayloadGenerator.generatePixBrCode(
@@ -96,7 +97,7 @@ class FinancialBillingRepository(
         var path = "users/unauth/payments/$paymentId"
         return try {
             val uid = requireUserId()
-            path = "users/$uid/payments/$paymentId"
+            path = TenantPathResolver.documentPath(uid, "payments", paymentId, officeIdProvider())
             db.document(path).update(
                 mapOf(
                     "status" to "PAID",
@@ -119,7 +120,7 @@ class FinancialBillingRepository(
         return try {
             val uid = requireUserId()
             require(paymentId.isNotBlank())
-            path = "users/$uid/payments/$paymentId"
+            path = TenantPathResolver.documentPath(uid, "payments", paymentId, officeIdProvider())
             db.document(path).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {

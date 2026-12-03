@@ -16,6 +16,7 @@ import kotlinx.coroutines.launch
 class StaffDepartmentsViewModel(
     private val repository: CrmRepository,
     val currentUserId: String,
+    val officeId: String = "",
     private val onMessage: (String) -> Unit
 ) : ViewModel() {
 
@@ -23,12 +24,12 @@ class StaffDepartmentsViewModel(
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
     val departments: StateFlow<UiState<List<DepartmentRecord>>> =
-        repository.observeDepartments(currentUserId)
+        repository.observeDepartments(currentUserId, officeId)
             .toUiStateFlow(TAG, "departments")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     val staffMembers: StateFlow<UiState<List<StaffMember>>> =
-        repository.observeStaffMembers(currentUserId)
+        repository.observeStaffMembers(currentUserId, officeId)
             .toUiStateFlow(TAG, "staffMembers")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 

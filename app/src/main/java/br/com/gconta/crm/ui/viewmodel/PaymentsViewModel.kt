@@ -19,6 +19,7 @@ class PaymentsViewModel(
     private val repository: CrmRepository,
     private val asaasFunctions: AsaasFunctionsClient,
     val currentUserId: String,
+    val officeId: String = "",
     private val preferredLanguageProvider: () -> String,
     private val onMessage: (String) -> Unit
 ) : ViewModel() {
@@ -30,7 +31,7 @@ class PaymentsViewModel(
     val paymentGatewayConfigured: StateFlow<Boolean> = _paymentGatewayConfigured.asStateFlow()
 
     val payments: StateFlow<UiState<List<PaymentTransaction>>> =
-        repository.observePayments(currentUserId)
+        repository.observePayments(currentUserId, officeId)
             .toUiStateFlow(TAG, "payments")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 

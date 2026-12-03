@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import br.com.gconta.crm.R
+import br.com.gconta.crm.data.repository.TenantPathResolver
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -22,6 +23,7 @@ class DriveUploadWorker(
     override suspend fun doWork(): Result {
         val uploadId = inputData.getString("uploadId") ?: return Result.failure()
         val documentId = inputData.getString("documentId").orEmpty()
+        val officeId = inputData.getString("officeId").orEmpty()
         val filePath = inputData.getString("filePath") ?: return Result.failure()
         val fileName = inputData.getString("fileName") ?: return Result.failure()
         val mimeType = inputData.getString("mimeType") ?: "application/octet-stream"
@@ -32,6 +34,7 @@ class DriveUploadWorker(
         if (oauthAccessToken.isBlank()) {
             updateDocumentSyncState(
                 uid = uid,
+                officeId = officeId,
                 documentId = documentId,
                 status = "FAILED",
                 error = "Token OAuth do Google Drive ausente"
@@ -44,6 +47,7 @@ class DriveUploadWorker(
         if (!file.exists()) {
             updateDocumentSyncState(
                 uid = uid,
+                officeId = officeId,
                 documentId = documentId,
                 status = "FAILED",
                 error = "Arquivo local não encontrado"
@@ -54,6 +58,7 @@ class DriveUploadWorker(
 
         updateDocumentSyncState(
             uid = uid,
+            officeId = officeId,
             documentId = documentId,
             status = "UPLOADING",
             error = ""
@@ -73,6 +78,7 @@ class DriveUploadWorker(
                 )
                 updateDocumentSyncState(
                     uid = uid,
+                    officeId = officeId,
                     documentId = documentId,
                     status = "SYNCED",
                     error = "",
@@ -87,6 +93,7 @@ class DriveUploadWorker(
                 if (isTransientError(error) && runAttemptCount < MAX_RETRY_ATTEMPTS) {
                     updateDocumentSyncState(
                         uid = uid,
+                        officeId = officeId,
                         documentId = documentId,
                         status = "PENDING",
                         error = message
@@ -95,6 +102,7 @@ class DriveUploadWorker(
                 } else {
                     updateDocumentSyncState(
                         uid = uid,
+                        officeId = officeId,
                         documentId = documentId,
                         status = "FAILED",
                         error = message
@@ -114,6 +122,7 @@ class DriveUploadWorker(
 
     private suspend fun updateDocumentSyncState(
         uid: String?,
+        officeId: String,
         documentId: String,
         status: String,
         error: String,
@@ -136,7 +145,7 @@ class DriveUploadWorker(
             if (!driveUrl.isNullOrBlank()) {
                 updates["driveUrl"] = driveUrl.take(500)
             }
-            db.collection("users").document(uid)
+            TenantPathResolver.rootDoc(db, uid, officeId)
                 .collection("shared_documents").document(documentId)
                 .update(updates)
                 .await()

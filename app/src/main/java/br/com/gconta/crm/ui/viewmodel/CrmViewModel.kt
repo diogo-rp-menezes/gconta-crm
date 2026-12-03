@@ -8,9 +8,11 @@ import br.com.gconta.crm.core.FcmNotificationHelper
 import br.com.gconta.crm.core.UserPreferencesStore
 import br.com.gconta.crm.core.reauthenticateWithGoogle
 import br.com.gconta.crm.data.model.AuditLog
+import br.com.gconta.crm.data.model.OfficeRecord
 import br.com.gconta.crm.data.model.UiState
 import br.com.gconta.crm.data.model.UserProfile
 import br.com.gconta.crm.data.remote.AsaasFunctionsClient
+import br.com.gconta.crm.data.remote.OfficeFunctionsClient
 import br.com.gconta.crm.data.repository.CrmRepository
 import com.google.firebase.Firebase
 import com.google.firebase.auth.TotpMultiFactorGenerator
@@ -35,7 +37,8 @@ class CrmViewModel(
     private val prefsStore: UserPreferencesStore,
     internal val asaasFunctions: AsaasFunctionsClient,
     val currentUserId: String,
-    val currentUserEmail: String
+    val currentUserEmail: String,
+    private val officeFunctions: OfficeFunctionsClient = OfficeFunctionsClient()
 ) : ViewModel() {
 
     private val _twoFactorEnabled = MutableStateFlow(
@@ -66,10 +69,24 @@ class CrmViewModel(
             .toUiStateFlow(TAG, "userProfile")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val currentOffice: StateFlow<UiState<OfficeRecord?>> =
+        userProfile.flatMapLatest { profileState ->
+            val officeId = (profileState as? UiState.Success)?.data?.officeId?.trim().orEmpty()
+            if (officeId.isNotBlank()) {
+                repository.observeOffice(officeId).toUiStateFlow(TAG, "currentOffice")
+            } else {
+                flowOf(UiState.Success(null))
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     val auditLogs: StateFlow<UiState<List<AuditLog>>> =
-        repository.observeAuditLogs(currentUserId)
-            .toUiStateFlow(TAG, "auditLogs")
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
+        userProfile.flatMapLatest { profileState ->
+            val officeId = (profileState as? UiState.Success)?.data?.officeId?.trim().orEmpty()
+            repository.observeAuditLogs(currentUserId, officeId)
+                .toUiStateFlow(TAG, "auditLogs")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val adminUsers: StateFlow<UiState<List<UserProfile>>> =
@@ -95,6 +112,7 @@ class CrmViewModel(
             userProfile.collect { profileState ->
                 val profile = (profileState as? UiState.Success)?.data
                 if (profile != null) {
+                    repository.activeOfficeId = profile.officeId.trim()
                     FcmNotificationHelper.syncTopicSubscription(profile.role)
                 }
             }
@@ -210,13 +228,38 @@ class CrmViewModel(
         }
     }
 
+    fun createOffice(name: String, cnpj: String) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val res = officeFunctions.createOffice(name, cnpj)
+            _isBusy.value = false
+            _snackbarMessage.value = res.fold(
+                onSuccess = {
+                    repository.activeOfficeId = it.officeId
+                    "Escritório multi-tenant criado (${it.officeId})"
+                },
+                onFailure = { it.localizedMessage ?: "Não foi possível criar o escritório." }
+            )
+        }
+    }
+
     fun updateUserRole(targetUid: String, targetEmail: String, role: String, active: Boolean) {
         viewModelScope.launch {
-            val res = repository.updateUserRoleAsAdmin(targetUid, targetEmail, role, active)
-            _snackbarMessage.value = if (res.isSuccess) {
-                "Permissão RBAC atualizada ($role)"
+            val officeId = repository.activeOfficeId.trim()
+            if (officeId.isNotBlank()) {
+                val res = officeFunctions.assignOfficeMember(targetUid, role, active)
+                _snackbarMessage.value = if (res.isSuccess) {
+                    "Membro vinculado ao escritório ($role)"
+                } else {
+                    res.exceptionOrNull()?.localizedMessage ?: "Falha ao atualizar membro do escritório"
+                }
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Falha RBAC"
+                val res = repository.updateUserRoleAsAdmin(targetUid, targetEmail, role, active)
+                _snackbarMessage.value = if (res.isSuccess) {
+                    "Permissão RBAC atualizada ($role)"
+                } else {
+                    res.exceptionOrNull()?.localizedMessage ?: "Falha RBAC"
+                }
             }
         }
     }

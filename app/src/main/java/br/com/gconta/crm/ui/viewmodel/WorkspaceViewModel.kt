@@ -32,6 +32,7 @@ class WorkspaceViewModel(
     private val context: Context,
     private val repository: CrmRepository,
     val currentUserId: String,
+    val officeId: String = "",
     private val onMessage: (String) -> Unit
 ) : ViewModel() {
 
@@ -39,22 +40,22 @@ class WorkspaceViewModel(
     val isBusy: StateFlow<Boolean> = _isBusy.asStateFlow()
 
     val requests: StateFlow<UiState<List<ClientRequest>>> =
-        repository.observeRequests(currentUserId)
+        repository.observeRequests(currentUserId, officeId)
             .toUiStateFlow(TAG, "requests")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     val deadlines: StateFlow<UiState<List<TaxDeadline>>> =
-        repository.observeDeadlines(currentUserId)
+        repository.observeDeadlines(currentUserId, officeId)
             .toUiStateFlow(TAG, "deadlines")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     val documents: StateFlow<UiState<List<SharedDocument>>> =
-        repository.observeDocuments(currentUserId)
+        repository.observeDocuments(currentUserId, officeId)
             .toUiStateFlow(TAG, "documents")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 
     val communications: StateFlow<UiState<List<CommunicationLog>>> =
-        repository.observeCommunications(currentUserId)
+        repository.observeCommunications(currentUserId, officeId)
             .toUiStateFlow(TAG, "communications")
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), UiState.Loading)
 

@@ -65,12 +65,12 @@ class AiSupportRepository(
      * Firestore so the AI assistant can reason about real clients, deadlines and payments.
      * Returns an empty string when there is no data or when the read fails.
      */
-    suspend fun buildIntelligentContext(userId: String): String {
+    suspend fun buildIntelligentContext(userId: String, officeId: String = ""): String {
         val targetUserId = resolveContextUserId(userId)
         if (targetUserId.isBlank()) return ""
         return try {
             withTimeout(CONTEXT_TIMEOUT_MS) {
-                val userRef = db.collection("users").document(targetUserId)
+                val userRef = TenantPathResolver.rootDoc(db, targetUserId, officeId)
                 val clients = userRef.collection("clients").get().await()
                     .toObjects(ClientRecord::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 val deadlines = userRef.collection("tax_deadlines").get().await()
@@ -339,11 +339,12 @@ class AiSupportRepository(
 
     private suspend fun resolveEffectiveContext(
         workspaceContextSummary: String,
-        userId: String
+        userId: String,
+        officeId: String = ""
     ): String {
         val provided = workspaceContextSummary.trim()
         if (userId.isBlank()) return provided
-        val intelligent = buildIntelligentContext(userId)
+        val intelligent = buildIntelligentContext(userId, officeId)
         return when {
             intelligent.isBlank() -> provided
             provided.isBlank() -> intelligent
@@ -356,7 +357,8 @@ class AiSupportRepository(
         history: List<BotChatMessage>,
         languageCode: String,
         workspaceContextSummary: String = "",
-        userId: String = ""
+        userId: String = "",
+        officeId: String = ""
     ): Flow<String> = flow {
         val chatHistory = history.takeLast(8).map { msg ->
             content(if (msg.isUser) "user" else "model") {
@@ -369,7 +371,7 @@ class AiSupportRepository(
             "es" -> "[Responde en español]"
             else -> "[Responda em português]"
         }
-        val effectiveContext = resolveEffectiveContext(workspaceContextSummary, userId)
+        val effectiveContext = resolveEffectiveContext(workspaceContextSummary, userId, officeId)
         val contextBlock = if (effectiveContext.isNotBlank()) {
             "\n[Live CRM Context: $effectiveContext]\n"
         } else {

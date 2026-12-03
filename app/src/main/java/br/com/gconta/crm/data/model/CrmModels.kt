@@ -38,6 +38,7 @@ data class UserProfile(
     val email: String = "",
     val displayName: String = "",
     val role: String = UserRole.CLIENT.name,
+    val officeId: String = "",
     val active: Boolean = true,
     val fcmToken: String = "",
     val twoFactorEnabled: Boolean = false,
@@ -45,6 +46,18 @@ data class UserProfile(
     val lgpdConsentAccepted: Boolean = true,
     val preferredLanguage: String = "pt",
     val darkMode: String = "system",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class OfficeRecord(
+    @DocumentId val id: String = "",
+    val name: String = "",
+    val cnpj: String = "",
+    val ownerUid: String = "",
+    val active: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
