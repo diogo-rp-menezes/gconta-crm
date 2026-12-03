@@ -592,7 +592,15 @@ fun MainShellScreen(
                                 onMarkDeadlineFiled = workspaceViewModel::markDeadlineFiled,
                                 onDeleteDeadline = workspaceViewModel::deleteDeadline,
                                 onCreateDocument = workspaceViewModel::createDocument,
-                                onUploadLocalDocument = workspaceViewModel::createLocalDocumentAndEnqueueUpload,
+                                onUploadLocalDocument = { uri, fileName, mime, size, oauthToken ->
+                                    workspaceViewModel.createLocalDocumentAndEnqueueUpload(
+                                        uri = uri,
+                                        fileName = fileName,
+                                        mimeType = mime,
+                                        fileSizeBytes = size,
+                                        oauthAccessToken = oauthToken
+                                    )
+                                },
                                 onToggleDocumentShare = workspaceViewModel::toggleDocumentShare,
                                 onDeleteDocument = workspaceViewModel::deleteDocument,
                                 onCreateCommunication = workspaceViewModel::createCommunication,

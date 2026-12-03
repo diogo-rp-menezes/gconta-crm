@@ -1,9 +1,11 @@
 package br.com.gconta.crm.ui.screens
 
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -71,6 +73,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +93,10 @@ import br.com.gconta.crm.data.model.SharedDocument
 import br.com.gconta.crm.data.model.StaffMember
 import br.com.gconta.crm.data.model.TaxDeadline
 import br.com.gconta.crm.data.model.UiState
+import br.com.gconta.crm.data.remote.DriveAuthOutcome
+import br.com.gconta.crm.data.remote.GoogleDriveAuthHelper
 import br.com.gconta.crm.data.remote.GoogleDriveService
+import kotlinx.coroutines.launch
 import br.com.gconta.crm.ui.components.BentoCard
 import br.com.gconta.crm.ui.components.BentoPairRow
 import br.com.gconta.crm.ui.components.BentoStatTile
@@ -124,7 +130,7 @@ fun WorkspaceScreen(
     onMarkDeadlineFiled: (String) -> Unit,
     onDeleteDeadline: (String) -> Unit,
     onCreateDocument: (SharedDocument) -> Unit,
-    onUploadLocalDocument: (Uri, String, String, Long) -> Unit = { _, _, _, _ -> },
+    onUploadLocalDocument: (Uri, String, String, Long, String) -> Unit = { _, _, _, _, _ -> },
     onToggleDocumentShare: (SharedDocument) -> Unit,
     onDeleteDocument: (String) -> Unit,
     onCreateCommunication: (CommunicationLog) -> Unit,
@@ -134,6 +140,7 @@ fun WorkspaceScreen(
     onPostMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val brlFormat = remember { NumberFormat.getCurrencyInstance(Locale.forLanguageTag("pt-BR")) }
 
@@ -162,6 +169,31 @@ fun WorkspaceScreen(
     var prefillCommRequest by remember { mutableStateOf<ClientRequest?>(null) }
     var deletingComm by remember { mutableStateOf<CommunicationLog?>(null) }
 
+    var pendingUploadUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingUploadFileName by remember { mutableStateOf("") }
+    var pendingUploadMime by remember { mutableStateOf("application/octet-stream") }
+    var pendingUploadSize by remember { mutableStateOf(0L) }
+
+    val driveConsentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        val uri = pendingUploadUri
+        val fileName = pendingUploadFileName
+        val mime = pendingUploadMime
+        val size = pendingUploadSize
+        pendingUploadUri = null
+        if (uri != null && result.resultCode == Activity.RESULT_OK) {
+            val token = GoogleDriveAuthHelper.extractTokenFromConsentResult(context, result.data).orEmpty()
+            if (token.isNotBlank()) {
+                onUploadLocalDocument(uri, fileName, mime, size, token)
+            } else {
+                onPostMessage("Autorização do Google Drive não retornou token válido.")
+            }
+        } else if (uri != null) {
+            onPostMessage("Autorização do Google Drive cancelada.")
+        }
+    }
+
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -177,7 +209,25 @@ fun WorkspaceScreen(
                 }
             }
             val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
-            onUploadLocalDocument(uri, fileName, mime, fileSize)
+            scope.launch {
+                when (val authOutcome = GoogleDriveAuthHelper.requestDriveAuthorization(context)) {
+                    is DriveAuthOutcome.Authorized -> {
+                        onUploadLocalDocument(uri, fileName, mime, fileSize, authOutcome.accessToken)
+                    }
+                    is DriveAuthOutcome.NeedsConsent -> {
+                        pendingUploadUri = uri
+                        pendingUploadFileName = fileName
+                        pendingUploadMime = mime
+                        pendingUploadSize = fileSize
+                        driveConsentLauncher.launch(
+                            IntentSenderRequest.Builder(authOutcome.intentSender).build()
+                        )
+                    }
+                    is DriveAuthOutcome.Failed -> {
+                        onPostMessage(authOutcome.message)
+                    }
+                }
+            }
         }
     }
 
