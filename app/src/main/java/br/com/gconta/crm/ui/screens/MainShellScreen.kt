@@ -68,14 +68,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import br.com.gconta.crm.R
 import br.com.gconta.crm.core.AppStrings
 import br.com.gconta.crm.core.signOut
 import br.com.gconta.crm.data.model.UiState
+import br.com.gconta.crm.data.repository.AiSupportRepository
 import br.com.gconta.crm.ui.components.BentoCard
 import br.com.gconta.crm.ui.viewmodel.AiSupportViewModel
 import br.com.gconta.crm.ui.viewmodel.CrmViewModel
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 private data class NavDestination(
@@ -98,7 +106,19 @@ fun MainShellScreen(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
-    val aiViewModel: AiSupportViewModel = viewModel(key = "ai_${crmViewModel.currentUserId}")
+    val aiViewModel: AiSupportViewModel = viewModel(
+        key = "ai_${crmViewModel.currentUserId}",
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY])
+                val db = FirebaseFirestore.getInstance(app.getString(R.string.firestore_database_id))
+                AiSupportViewModel(
+                    aiRepository = AiSupportRepository(db = db, auth = Firebase.auth),
+                    currentUserId = crmViewModel.currentUserId
+                )
+            }
+        }
+    )
 
     val profileState by crmViewModel.userProfile.collectAsStateWithLifecycle()
     val firebaseMfaEnabled by crmViewModel.twoFactorEnabled.collectAsStateWithLifecycle()
@@ -120,6 +140,13 @@ fun MainShellScreen(
 
     val aiMessages by aiViewModel.messages.collectAsStateWithLifecycle()
     val aiBotState by aiViewModel.botState.collectAsStateWithLifecycle()
+    val aiSessions by aiViewModel.sessions.collectAsStateWithLifecycle()
+    val aiCurrentSessionId by aiViewModel.currentSessionId.collectAsStateWithLifecycle()
+    val aiAlertBasedPrompts by aiViewModel.alertBasedPrompts.collectAsStateWithLifecycle()
+
+    LaunchedEffect(crmViewModel.currentUserId) {
+        aiViewModel.loadSessions()
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(snackbarMessage) {
@@ -177,14 +204,14 @@ fun MainShellScreen(
     val allDestinations = listOf(
         NavDestination(0, strings.navDashboard, strings.kpiSummary, Icons.Filled.Dashboard, "nav_dashboard"),
         NavDestination(1, strings.navClients, strings.clientsExclusiveSubtitle, Icons.Filled.Business, "nav_clients", clientCountBadge),
-        NavDestination(2, strings.navWorkspace, "${strings.tabRequests} â€¢ ${strings.tabComms}", Icons.Filled.FolderShared, "nav_workspace"),
+        NavDestination(2, strings.navWorkspace, "${strings.tabRequests} • ${strings.tabComms}", Icons.Filled.FolderShared, "nav_workspace"),
         NavDestination(6, strings.navStaffDepartments, strings.staffDepartmentsSubtitle, Icons.Filled.Groups, "nav_staff_departments", staffDeptBadge),
         NavDestination(3, strings.navPayments, strings.gatewayStatusTitle, Icons.Filled.Payments, "nav_payments"),
         NavDestination(4, strings.navSupport, strings.aiBotSubtitle, Icons.Filled.SmartToy, "nav_support"),
-        NavDestination(5, if (hasAdminTabAccess) strings.navAdmin else strings.navSecurity, "RBAC â€¢ 2FA â€¢ LGPD", Icons.Filled.AdminPanelSettings, "nav_admin")
+        NavDestination(5, if (hasAdminTabAccess) strings.navAdmin else strings.navSecurity, "RBAC • 2FA • LGPD", Icons.Filled.AdminPanelSettings, "nav_admin")
     )
 
-    // Compact bottom bar uses 5 focused destinations (Painel, Clientes, OperaÃ§Ãµes, Pagamentos, Admin);
+    // Compact bottom bar uses 5 focused destinations (Painel, Clientes, Operações, Pagamentos, Admin);
     // Equipe & Deptos and Suporte 24h are 1-tap away in the Menu Drawer, Rail, Dashboard Bento Shortcuts, and Workspace chip.
     val compactBarDestinations = allDestinations.filter { it.id in listOf(0, 1, 2, 3, 5) }
     val currentDest = allDestinations.firstOrNull { it.id == selectedTab } ?: allDestinations.first()
@@ -204,7 +231,7 @@ fun MainShellScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "${strings.appTitle} â€¢ EscritÃ³rio",
+                            text = "${strings.appTitle} • Escritório",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -307,14 +334,14 @@ fun MainShellScreen(
                         title = {
                             Column {
                                 Text(
-                                    text = "${strings.appTitle} â€¢ EscritÃ³rio",
+                                    text = "${strings.appTitle} • Escritório",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (selectedTab == 1) "${currentDest.label} â€¢ ${strings.clientsExclusiveSubtitle}" else currentDest.label,
+                                    text = if (selectedTab == 1) "${currentDest.label} • ${strings.clientsExclusiveSubtitle}" else currentDest.label,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
@@ -488,15 +515,21 @@ fun MainShellScreen(
                             strings = strings,
                             messages = aiMessages,
                             botState = aiBotState,
+                            sessions = aiSessions,
+                            currentSessionId = aiCurrentSessionId,
+                            alertBasedPrompts = aiAlertBasedPrompts,
                             onSendPrompt = { prompt ->
                                 aiViewModel.sendUserMessage(
                                     prompt = prompt,
                                     languageCode = currentLang,
-                                    workspaceContextSummary = liveWorkspaceContext
+                                    workspaceContextSummary = liveWorkspaceContext,
+                                    userId = crmViewModel.currentUserId
                                 )
                             },
                             onClearChat = aiViewModel::clearConversation,
-                            onPostMessage = crmViewModel::postMessage
+                            onPostMessage = crmViewModel::postMessage,
+                            onSelectSession = aiViewModel::selectSession,
+                            onCreateNewSession = aiViewModel::createNewSession
                         )
                         else -> AdminComplianceScreen(
                             strings = strings,

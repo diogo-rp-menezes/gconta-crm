@@ -218,7 +218,7 @@ class CrmViewModel(
             _isBusy.value = true
             try {
                 reauthenticateWithGoogle(context, credentialManager)
-                val user = Firebase.auth.currentUser ?: error("SessÃ£o Firebase encerrada.")
+                val user = Firebase.auth.currentUser ?: error("Sessão Firebase encerrada.")
                 val session = user.multiFactor.session.await()
                 val secret = TotpMultiFactorGenerator.generateSecret(session).await()
                 pendingTotpSecret = secret
@@ -229,7 +229,7 @@ class CrmViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _snackbarMessage.value = error.localizedMessage ?: "NÃ£o foi possÃ­vel iniciar a configuraÃ§Ã£o de MFA."
+                _snackbarMessage.value = error.localizedMessage ?: "Não foi possível iniciar a configuração de MFA."
             } finally {
                 _isBusy.value = false
             }
@@ -240,9 +240,9 @@ class CrmViewModel(
         viewModelScope.launch {
             _isBusy.value = true
             try {
-                val secret = pendingTotpSecret ?: error("Inicie a configuraÃ§Ã£o do autenticador primeiro.")
-                val user = Firebase.auth.currentUser ?: error("SessÃ£o Firebase encerrada.")
-                require(code.length == 6 && code.all(Char::isDigit)) { "Informe o cÃ³digo TOTP de seis dÃ­gitos." }
+                val secret = pendingTotpSecret ?: error("Inicie a configuração do autenticador primeiro.")
+                val user = Firebase.auth.currentUser ?: error("Sessão Firebase encerrada.")
+                require(code.length == 6 && code.all(Char::isDigit)) { "Informe o código TOTP de seis dígitos." }
                 val assertion = TotpMultiFactorGenerator.getAssertionForEnrollment(secret, code)
                 user.multiFactor.enroll(assertion, "GConta CRM").await()
                 _twoFactorEnabled.value = true
@@ -253,7 +253,7 @@ class CrmViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _snackbarMessage.value = error.localizedMessage ?: "NÃ£o foi possÃ­vel ativar MFA."
+                _snackbarMessage.value = error.localizedMessage ?: "Não foi possível ativar MFA."
             } finally {
                 _isBusy.value = false
             }
@@ -265,10 +265,10 @@ class CrmViewModel(
             _isBusy.value = true
             try {
                 reauthenticateWithGoogle(context, credentialManager)
-                val user = Firebase.auth.currentUser ?: error("SessÃ£o Firebase encerrada.")
+                val user = Firebase.auth.currentUser ?: error("Sessão Firebase encerrada.")
                 val factor = user.multiFactor.enrolledFactors.firstOrNull {
                     it.factorId == TotpMultiFactorGenerator.FACTOR_ID
-                } ?: error("NÃ£o hÃ¡ um autenticador TOTP cadastrado.")
+                } ?: error("Não há um autenticador TOTP cadastrado.")
                 user.multiFactor.unenroll(factor.uid).await()
                 _twoFactorEnabled.value = false
                 repository.updateTwoFactor(false)
@@ -276,7 +276,7 @@ class CrmViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _snackbarMessage.value = error.localizedMessage ?: "NÃ£o foi possÃ­vel desativar MFA."
+                _snackbarMessage.value = error.localizedMessage ?: "Não foi possível desativar MFA."
             } finally {
                 _isBusy.value = false
             }
@@ -296,7 +296,7 @@ class CrmViewModel(
         viewModelScope.launch {
             val res = repository.updateUserRoleAsAdmin(targetUid, targetEmail, role, active)
             _snackbarMessage.value = if (res.isSuccess) {
-                "PermissÃ£o RBAC atualizada ($role)"
+                "Permissão RBAC atualizada ($role)"
             } else {
                 res.exceptionOrNull()?.localizedMessage ?: "Falha RBAC"
             }
@@ -383,9 +383,9 @@ class CrmViewModel(
             val res = repository.addStaffMember(staff)
             _isBusy.value = false
             _snackbarMessage.value = if (res.isSuccess) {
-                "FuncionÃ¡rio cadastrado com sucesso"
+                "Funcionário cadastrado com sucesso"
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Erro ao cadastrar funcionÃ¡rio"
+                res.exceptionOrNull()?.localizedMessage ?: "Erro ao cadastrar funcionário"
             }
         }
     }
@@ -396,9 +396,9 @@ class CrmViewModel(
             val res = repository.updateStaffMember(staff)
             _isBusy.value = false
             _snackbarMessage.value = if (res.isSuccess) {
-                "Dados do funcionÃ¡rio atualizados"
+                "Dados do funcionário atualizados"
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Erro ao atualizar funcionÃ¡rio"
+                res.exceptionOrNull()?.localizedMessage ?: "Erro ao atualizar funcionário"
             }
         }
     }
@@ -407,9 +407,9 @@ class CrmViewModel(
         viewModelScope.launch {
             val res = repository.deleteStaffMember(staffId)
             _snackbarMessage.value = if (res.isSuccess) {
-                "FuncionÃ¡rio removido"
+                "Funcionário removido"
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Erro ao excluir funcionÃ¡rio"
+                res.exceptionOrNull()?.localizedMessage ?: "Erro ao excluir funcionário"
             }
         }
     }
@@ -446,9 +446,9 @@ class CrmViewModel(
                 if (request.priority == RequestPriority.URGENT.name) {
                     FcmNotificationHelper.notifyUrgentClientRequest(context, fullRequest)
                 }
-                _snackbarMessage.value = "SolicitaÃ§Ã£o registrada"
+                _snackbarMessage.value = "Solicitação registrada"
             } else {
-                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Erro ao criar solicitaÃ§Ã£o"
+                _snackbarMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Erro ao criar solicitação"
             }
         }
     }
@@ -459,9 +459,9 @@ class CrmViewModel(
             val res = repository.updateClientRequest(request)
             _isBusy.value = false
             _snackbarMessage.value = if (res.isSuccess) {
-                "SolicitaÃ§Ã£o atualizada"
+                "Solicitação atualizada"
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Erro ao atualizar solicitaÃ§Ã£o"
+                res.exceptionOrNull()?.localizedMessage ?: "Erro ao atualizar solicitação"
             }
         }
     }
@@ -547,9 +547,9 @@ class CrmViewModel(
             val res = repository.addCommunicationLog(log)
             _isBusy.value = false
             _snackbarMessage.value = if (res.isSuccess) {
-                "ComunicaÃ§Ã£o registrada"
+                "Comunicação registrada"
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Erro ao registrar comunicaÃ§Ã£o"
+                res.exceptionOrNull()?.localizedMessage ?: "Erro ao registrar comunicação"
             }
         }
     }
@@ -560,9 +560,9 @@ class CrmViewModel(
             val res = repository.updateCommunicationLog(log)
             _isBusy.value = false
             _snackbarMessage.value = if (res.isSuccess) {
-                "ComunicaÃ§Ã£o atualizada"
+                "Comunicação atualizada"
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Erro ao atualizar comunicaÃ§Ã£o"
+                res.exceptionOrNull()?.localizedMessage ?: "Erro ao atualizar comunicação"
             }
         }
     }
@@ -571,9 +571,9 @@ class CrmViewModel(
         viewModelScope.launch {
             val res = repository.deleteCommunicationLog(commId)
             _snackbarMessage.value = if (res.isSuccess) {
-                "Registro de comunicaÃ§Ã£o removido"
+                "Registro de comunicação removido"
             } else {
-                res.exceptionOrNull()?.localizedMessage ?: "Erro ao excluir comunicaÃ§Ã£o"
+                res.exceptionOrNull()?.localizedMessage ?: "Erro ao excluir comunicação"
             }
         }
     }
@@ -591,7 +591,7 @@ class CrmViewModel(
                 _isBusy.value = false
                 _snackbarMessage.value = response.fold(
                     onSuccess = { LocalizationProvider.forLanguage(preferredLanguage.value).asaasChargeCreated },
-                    onFailure = { it.localizedMessage ?: "NÃ£o foi possÃ­vel criar a cobranÃ§a no Asaas." }
+                    onFailure = { it.localizedMessage ?: "Não foi possível criar a cobrança no Asaas." }
                 )
             } else {
                 val res = repository.addPaymentTransaction(payment)
@@ -599,7 +599,7 @@ class CrmViewModel(
                 _snackbarMessage.value = if (res.isSuccess) {
                     LocalizationProvider.forLanguage(preferredLanguage.value).paymentRecordedLocally
                 } else {
-                    res.exceptionOrNull()?.localizedMessage ?: "Erro ao criar cobranÃ§a"
+                    res.exceptionOrNull()?.localizedMessage ?: "Erro ao criar cobrança"
                 }
             }
         }

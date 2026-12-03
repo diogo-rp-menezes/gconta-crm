@@ -42,10 +42,10 @@ object LocalNotificationHelper {
             if (existing == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Alertas Fiscais e NotificaÃ§Ãµes Push",
+                    "Alertas Fiscais e Notificações Push",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "NotificaÃ§Ãµes em tempo real para funcionÃ¡rios do escritÃ³rio (solicitaÃ§Ãµes urgentes e prazos fiscais)"
+                    description = "Notificações em tempo real para funcionários do escritório (solicitações urgentes e prazos fiscais)"
                     enableVibration(true)
                 }
                 manager.createNotificationChannel(channel)

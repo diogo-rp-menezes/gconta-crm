@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -25,20 +26,29 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.QuestionAnswer
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SuggestionChip
@@ -60,16 +70,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import br.com.gconta.crm.R
 import br.com.gconta.crm.core.AppStrings
 import br.com.gconta.crm.data.repository.BotChatMessage
+import br.com.gconta.crm.data.repository.ChatSession
 import br.com.gconta.crm.ui.components.BentoCard
 import br.com.gconta.crm.ui.components.BentoPairRow
 import br.com.gconta.crm.ui.components.BentoStatTile
 import br.com.gconta.crm.ui.theme.Emerald500
 import br.com.gconta.crm.ui.theme.Sky600
 import br.com.gconta.crm.ui.viewmodel.AiBotState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -77,9 +92,14 @@ fun SupportScreen(
     strings: AppStrings,
     messages: List<BotChatMessage>,
     botState: AiBotState,
+    sessions: List<ChatSession>,
+    currentSessionId: String?,
+    alertBasedPrompts: List<String>,
     onSendPrompt: (String) -> Unit,
     onClearChat: () -> Unit,
-    onPostMessage: (String) -> Unit
+    onPostMessage: (String) -> Unit,
+    onSelectSession: (String) -> Unit,
+    onCreateNewSession: () -> Unit
 ) {
     val context = LocalContext.current
     var activeTab by remember { mutableIntStateOf(0) }
@@ -87,6 +107,11 @@ fun SupportScreen(
     var expandedFaqId by remember { mutableStateOf<String?>(null) }
     var faqSearch by remember { mutableStateOf("") }
     var selectedFaqCategory by remember { mutableStateOf("ALL") }
+    var sessionMenuExpanded by remember { mutableStateOf(false) }
+
+    val currentSessionTitle = remember(sessions, currentSessionId) {
+        sessions.firstOrNull { it.id == currentSessionId }?.title ?: DEFAULT_SESSION_TITLE
+    }
 
     val faqCategories = remember(strings.faqEntries) {
         listOf("ALL") + strings.faqEntries.map { it.category }.distinct()
@@ -164,6 +189,86 @@ fun SupportScreen(
                     }
                 }
 
+                // Session selector + new session
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ExposedDropdownMenuBox(
+                        expanded = sessionMenuExpanded,
+                        onExpandedChange = { sessionMenuExpanded = it },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = currentSessionTitle,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text(SESSION_LABEL) },
+                            leadingIcon = { Icon(Icons.Filled.History, contentDescription = null) },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = sessionMenuExpanded)
+                            },
+                            singleLine = true,
+                            colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
+                                .testTag("ai_session_selector")
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = sessionMenuExpanded,
+                            onDismissRequest = { sessionMenuExpanded = false }
+                        ) {
+                            if (sessions.isEmpty()) {
+                                DropdownMenuItem(
+                                    text = { Text(NO_SESSIONS_LABEL) },
+                                    onClick = { sessionMenuExpanded = false }
+                                )
+                            } else {
+                                sessions.forEach { session ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Column {
+                                                Text(
+                                                    text = session.title,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "${session.messageCount} msgs • ${formatSessionTimestamp(session.updatedAtMs)}",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            sessionMenuExpanded = false
+                                            onSelectSession(session.id)
+                                        },
+                                        modifier = Modifier.testTag("ai_session_item_${session.id}")
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onCreateNewSession,
+                        enabled = botState !is AiBotState.Loading && botState !is AiBotState.Streaming,
+                        modifier = Modifier.testTag("ai_new_session_button")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(NEW_SESSION_LABEL)
+                    }
+                }
+
                 // Quick Prompt Suggestions
                 Row(
                     modifier = Modifier
@@ -179,6 +284,38 @@ fun SupportScreen(
                             enabled = botState !is AiBotState.Loading && botState !is AiBotState.Streaming,
                             modifier = Modifier.testTag("ai_quick_prompt_$idx")
                         )
+                    }
+                }
+
+                // Alert-based quick prompts (outlined, error accent)
+                if (alertBasedPrompts.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        alertBasedPrompts.forEachIndexed { idx, suggestion ->
+                            AssistChip(
+                                onClick = { onSendPrompt(suggestion) },
+                                label = { Text(suggestion, maxLines = 1) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.WarningAmber,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(AssistChipDefaults.IconSize)
+                                    )
+                                },
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                                colors = AssistChipDefaults.assistChipColors(
+                                    labelColor = MaterialTheme.colorScheme.error,
+                                    leadingIconContentColor = MaterialTheme.colorScheme.error
+                                ),
+                                enabled = botState !is AiBotState.Loading && botState !is AiBotState.Streaming,
+                                modifier = Modifier.testTag("ai_alert_prompt_$idx")
+                            )
+                        }
                     }
                 }
 
@@ -410,6 +547,16 @@ fun SupportScreen(
         }
     }
 }
+
+private fun formatSessionTimestamp(timestampMs: Long): String {
+    if (timestampMs <= 0L) return "—"
+    return SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(Date(timestampMs))
+}
+
+private const val SESSION_LABEL = "Sessão"
+private const val NEW_SESSION_LABEL = "Nova sessão"
+private const val NO_SESSIONS_LABEL = "Nenhuma sessão salva"
+private const val DEFAULT_SESSION_TITLE = "Sessão sem título"
 
 @Composable
 private fun BotBubble(text: String, isUser: Boolean, onCopy: (() -> Unit)?) {

@@ -183,7 +183,7 @@ object ReportExporter {
         }
 
         canvas.drawRect(0f, 0f, pageWidth.toFloat(), 82f, headerBg)
-        canvas.drawText("GConta CRM â€” ${strings.adminActivityReportTitle}", 32f, 36f, titlePaint)
+        canvas.drawText("GConta CRM — ${strings.adminActivityReportTitle}", 32f, 36f, titlePaint)
         canvas.drawText(
             "${dateTimeFormat.format(Date())}  |  Admin: $operatorEmail  |  RBAC & Audit",
             32f,
@@ -209,11 +209,11 @@ object ReportExporter {
 
         canvas.drawText(strings.adminPerformanceMetrics, 32f, y, sectionPaint)
         y += 18f
-        canvas.drawText("â€¢ ${strings.slaCompliance}: $slaRate% ($completedReq/${requests.size})", 36f, y, bodyPaint)
+        canvas.drawText("• ${strings.slaCompliance}: $slaRate% ($completedReq/${requests.size})", 36f, y, bodyPaint)
         y += 15f
-        canvas.drawText("â€¢ ${strings.tabDeadlines}: $filedDeadlines/${deadlines.size} ${strings.markFiled}", 36f, y, bodyPaint)
+        canvas.drawText("• ${strings.tabDeadlines}: $filedDeadlines/${deadlines.size} ${strings.markFiled}", 36f, y, bodyPaint)
         y += 15f
-        canvas.drawText("â€¢ ${strings.paid}: ${brlFormat.format(paidBilling)}  |  ${strings.auditTrailTitle}: ${auditLogs.size}", 36f, y, bodyPaint)
+        canvas.drawText("• ${strings.paid}: ${brlFormat.format(paidBilling)}  |  ${strings.auditTrailTitle}: ${auditLogs.size}", 36f, y, bodyPaint)
         y += 26f
 
         nextPageIfNeeded(40f)
@@ -223,7 +223,7 @@ object ReportExporter {
             nextPageIfNeeded()
             val state = if (u.active) "ACTIVE" else "SUSPENDED"
             canvas.drawText(
-                "[${u.role} | $state] ${u.displayName} <${u.email}> â€¢ 2FA=${u.twoFactorEnabled}",
+                "[${u.role} | $state] ${u.displayName} <${u.email}> • 2FA=${u.twoFactorEnabled}",
                 36f,
                 y,
                 bodyPaint
@@ -239,7 +239,7 @@ object ReportExporter {
             nextPageIfNeeded()
             val ts = log.createdAt?.toDate()?.let { dateTimeFormat.format(it) } ?: "-"
             canvas.drawText(
-                "[$ts] ${log.complianceStandard} â€¢ ${log.action} â€¢ ${log.details.take(55)}",
+                "[$ts] ${log.complianceStandard} • ${log.action} • ${log.details.take(55)}",
                 36f,
                 y,
                 bodyPaint
@@ -293,7 +293,7 @@ object ReportExporter {
         }
 
         canvas.drawRect(0f, 0f, pageWidth.toFloat(), 82f, headerBg)
-        canvas.drawText("GConta CRM â€” ${strings.exportMonthlyReport}", 32f, 36f, titlePaint)
+        canvas.drawText("GConta CRM — ${strings.exportMonthlyReport}", 32f, 36f, titlePaint)
         canvas.drawText(
             "${dateFormat.format(Date())}  |  $operatorEmail  |  LGPD/GDPR Compliant",
             32f,
@@ -320,21 +320,21 @@ object ReportExporter {
         canvas.drawText(strings.kpiSummary, 32f, y, sectionPaint)
         y += 18f
         canvas.drawText(
-            "â€¢ ${strings.tabRequests}: ${requests.size} (${strings.statusCompleted}: $completedReq)",
+            "• ${strings.tabRequests}: ${requests.size} (${strings.statusCompleted}: $completedReq)",
             36f,
             y,
             bodyPaint
         )
         y += 15f
         canvas.drawText(
-            "â€¢ ${strings.tabDeadlines}: ${deadlines.size} (${strings.urgentAlerts}: $urgentDeadlines)",
+            "• ${strings.tabDeadlines}: ${deadlines.size} (${strings.urgentAlerts}: $urgentDeadlines)",
             36f,
             y,
             bodyPaint
         )
         y += 15f
         canvas.drawText(
-            "â€¢ ${strings.navPayments}: ${brlFormat.format(paidTotal)} (${strings.paid}) | ${brlFormat.format(pendingTotal)} (${strings.pending})",
+            "• ${strings.navPayments}: ${brlFormat.format(paidTotal)} (${strings.paid}) | ${brlFormat.format(pendingTotal)} (${strings.pending})",
             36f,
             y,
             bodyPaint
@@ -347,7 +347,7 @@ object ReportExporter {
         requests.take(25).forEach { req ->
             nextPageIfNeeded()
             canvas.drawText(
-                "[${req.status}] ${req.clientName} â€” ${req.title.take(45)} (${req.priority})",
+                "[${req.status}] ${req.clientName} — ${req.title.take(45)} (${req.priority})",
                 36f,
                 y,
                 bodyPaint
@@ -355,7 +355,7 @@ object ReportExporter {
             y += 14f
         }
         if (requests.isEmpty()) {
-            canvas.drawText("â€”", 36f, y, mutedPaint)
+            canvas.drawText("—", 36f, y, mutedPaint)
             y += 14f
         }
         y += 14f
@@ -367,7 +367,7 @@ object ReportExporter {
             nextPageIfNeeded()
             val due = dateFormat.format(Date(td.dueDateEpochMs))
             canvas.drawText(
-                "[${td.status}] ${td.obligationCode} â€¢ ${td.clientName} â€¢ $due â€¢ ${brlFormat.format(td.amountBrl)}",
+                "[${td.status}] ${td.obligationCode} • ${td.clientName} • $due • ${brlFormat.format(td.amountBrl)}",
                 36f,
                 y,
                 bodyPaint
@@ -375,7 +375,7 @@ object ReportExporter {
             y += 14f
         }
         if (deadlines.isEmpty()) {
-            canvas.drawText("â€”", 36f, y, mutedPaint)
+            canvas.drawText("—", 36f, y, mutedPaint)
             y += 14f
         }
         y += 14f
@@ -386,7 +386,7 @@ object ReportExporter {
         payments.take(25).forEach { pay ->
             nextPageIfNeeded()
             canvas.drawText(
-                "[${pay.status}] ${pay.clientName} â€¢ ${pay.method}/${pay.gatewayProvider} â€¢ ${brlFormat.format(pay.amountBrl)}",
+                "[${pay.status}] ${pay.clientName} • ${pay.method}/${pay.gatewayProvider} • ${brlFormat.format(pay.amountBrl)}",
                 36f,
                 y,
                 bodyPaint
@@ -394,7 +394,7 @@ object ReportExporter {
             y += 14f
         }
         if (payments.isEmpty()) {
-            canvas.drawText("â€”", 36f, y, mutedPaint)
+            canvas.drawText("—", 36f, y, mutedPaint)
             y += 14f
         }
 

@@ -200,7 +200,7 @@ fun RequestFormSheet(
                                     departmentId = dept.id
                                     departmentName = dept.name
                                 },
-                                label = { Text("${dept.code} â€¢ ${dept.name}") }
+                                label = { Text("${dept.code} • ${dept.name}") }
                             )
                         }
                     }
@@ -556,7 +556,7 @@ fun CommunicationFormSheet(
                                     departmentId = dept.id
                                     departmentName = dept.name
                                 },
-                                label = { Text("${dept.code} â€¢ ${dept.name}") }
+                                label = { Text("${dept.code} • ${dept.name}") }
                             )
                         }
                     }

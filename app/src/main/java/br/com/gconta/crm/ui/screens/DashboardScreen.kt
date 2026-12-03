@@ -186,7 +186,7 @@ fun DashboardScreen(
     ) { granted ->
         if (granted) {
             val first = urgentDeadlines.firstOrNull()
-            val title = if (first != null) "${first.obligationCode} â€¢ ${first.clientName}" else strings.urgentAlerts
+            val title = if (first != null) "${first.obligationCode} • ${first.clientName}" else strings.urgentAlerts
             val body = first?.description ?: strings.notifChannelDesc
             LocalNotificationHelper.sendUrgentTaxAlert(context, strings, 1001, title, body)
             if (first != null) onMarkDeadlineAlertSent(first)
@@ -201,7 +201,7 @@ fun DashboardScreen(
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             val first = urgentDeadlines.firstOrNull()
-            val title = if (first != null) "${first.obligationCode} â€¢ ${first.clientName}" else strings.urgentAlerts
+            val title = if (first != null) "${first.obligationCode} • ${first.clientName}" else strings.urgentAlerts
             val body = first?.description ?: strings.notifChannelDesc
             LocalNotificationHelper.sendUrgentTaxAlert(context, strings, 1001, title, body)
             if (first != null) onMarkDeadlineAlertSent(first)
@@ -248,7 +248,7 @@ fun DashboardScreen(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 0. Material 3 Segmented Mode Switcher (VisÃ£o Geral vs. MÃ©tricas Visuais)
+        // 0. Material 3 Segmented Mode Switcher (Visão Geral vs. Métricas Visuais)
         item {
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
@@ -824,7 +824,7 @@ private fun HeroBentoTile(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "${strings.kpiSummary} â€” EscritÃ³rio",
+                    text = "${strings.kpiSummary} — Escritório",
                     style = MaterialTheme.typography.titleLarge,
                     color = Color.White,
                     fontWeight = FontWeight.Bold
@@ -881,7 +881,7 @@ private fun UrgentAlertBentoTile(
                     )
                     Text(
                         text = urgentDeadlines.firstOrNull()?.let {
-                            "${it.obligationCode} â€” ${it.clientName}"
+                            "${it.obligationCode} — ${it.clientName}"
                         } ?: strings.notifChannelDesc,
                         style = MaterialTheme.typography.bodySmall,
                         maxLines = 2,
@@ -1151,7 +1151,7 @@ private fun PendingRequestsSummaryBentoCard(
                                 req.clientName.takeIf { it.isNotBlank() },
                                 req.departmentName.takeIf { it.isNotBlank() },
                                 dateFormat.format(Date(req.dueDateEpochMs))
-                            ).joinToString(" â€¢ ")
+                            ).joinToString(" • ")
                             Text(
                                 text = metaParts,
                                 style = MaterialTheme.typography.bodySmall,
@@ -1206,9 +1206,9 @@ private fun UpcomingDeadlinesBentoCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("${td.obligationCode} â€¢ ${td.clientName}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Text("${td.obligationCode} • ${td.clientName}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = "${dateFormat.format(Date(td.dueDateEpochMs))} â€¢ ${brlFormat.format(td.amountBrl)}",
+                                text = "${dateFormat.format(Date(td.dueDateEpochMs))} • ${brlFormat.format(td.amountBrl)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -1257,9 +1257,9 @@ private fun ReportsExportBentoCard(
             ) {
                 Text(strings.reportPreviewTitle, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                 HorizontalDivider()
-                Text("â€¢ ${strings.tabRequests}: ${requests.size} (${strings.statusCompleted}: $completedCount | SLA: $slaRate%)", style = MaterialTheme.typography.bodySmall)
-                Text("â€¢ ${strings.tabDeadlines}: ${deadlines.size} (${strings.urgentAlerts}: ${urgentDeadlinesCount(deadlines)})", style = MaterialTheme.typography.bodySmall)
-                Text("â€¢ ${strings.navPayments}: ${brlFormat.format(paidSum)} (${strings.paid}) / ${brlFormat.format(pendingSum)} (${strings.pending})", style = MaterialTheme.typography.bodySmall)
+                Text("• ${strings.tabRequests}: ${requests.size} (${strings.statusCompleted}: $completedCount | SLA: $slaRate%)", style = MaterialTheme.typography.bodySmall)
+                Text("• ${strings.tabDeadlines}: ${deadlines.size} (${strings.urgentAlerts}: ${urgentDeadlinesCount(deadlines)})", style = MaterialTheme.typography.bodySmall)
+                Text("• ${strings.navPayments}: ${brlFormat.format(paidSum)} (${strings.paid}) / ${brlFormat.format(pendingSum)} (${strings.pending})", style = MaterialTheme.typography.bodySmall)
             }
         }
 

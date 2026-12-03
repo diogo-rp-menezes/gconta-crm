@@ -27,9 +27,9 @@ class ExampleUnitTest {
         assertEquals("pt", fallback.langCode)
 
         assertEquals("GConta CRM", pt.appTitle)
-        assertEquals("MÃ©tricas Visuais", pt.dashboardViewMetrics)
+        assertEquals("Métricas Visuais", pt.dashboardViewMetrics)
         assertEquals("Visual Metrics", en.dashboardViewMetrics)
-        assertEquals("MÃ©tricas Visuales", es.dashboardViewMetrics)
+        assertEquals("Métricas Visuales", es.dashboardViewMetrics)
 
         assertTrue(pt.faqEntries.size == 8)
         assertTrue(en.faqEntries.size == 8)

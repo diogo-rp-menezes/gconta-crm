@@ -17,6 +17,8 @@ local.properties
 .env
 debug.keystore
 *-debug.log
+rules-test.log
+*.log
 functions/node_modules/
 functions/.env*
 .firebase/

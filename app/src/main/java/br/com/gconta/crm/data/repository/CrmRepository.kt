@@ -179,7 +179,7 @@ class CrmRepository(
                 val initialRole = if (isBootstrappedAdmin) UserRole.ADMIN.name else UserRole.CLIENT.name
                 val displayName = user.displayName?.takeIf { it.isNotBlank() }
                     ?: user.email?.substringBefore("@")
-                    ?: "UsuÃ¡rio"
+                    ?: "Usuário"
                 val payload = mapOf(
                     "userId" to currentUid,
                     "email" to (user.email ?: "$currentUid@gcontadf.com"),
@@ -381,7 +381,7 @@ class CrmRepository(
         return try {
             val uid = requireUserId()
             val cleanCompany = client.companyName.trim()
-            require(cleanCompany.length in 2..120) { "RazÃ£o Social must be 2..120 chars" }
+            require(cleanCompany.length in 2..120) { "Razão Social must be 2..120 chars" }
             val docRef = db.collection("users").document(uid).collection("clients").document()
             path = docRef.path
             val payload = mapOf(
@@ -443,7 +443,7 @@ class CrmRepository(
             val uid = requireUserId()
             require(client.id.isNotBlank()) { "Client ID required for update" }
             val cleanCompany = client.companyName.trim()
-            require(cleanCompany.length in 2..120) { "RazÃ£o Social must be 2..120 chars" }
+            require(cleanCompany.length in 2..120) { "Razão Social must be 2..120 chars" }
             path = "users/$uid/clients/${client.id}"
             db.document(path).update(
                 mapOf(
@@ -1124,7 +1124,7 @@ class CrmRepository(
 
             addClient(
                 ClientRecord(
-                    companyName = "Tech Brasil SoluÃ§Ãµes Ltda",
+                    companyName = "Tech Brasil Soluções Ltda",
                     tradeName = "Tech Brasil",
                     cnpj = "12.345.678/0001-90",
                     naturezaJuridica = "206-2",
@@ -1157,7 +1157,7 @@ class CrmRepository(
                     accountantOwner = "Ana Carolina (CRC-DF)",
                     monthlyFeeBrl = 2950.0,
                     active = true,
-                    notes = "Faturamento mensal de serviÃ§os TI no DF. EFD-Reinf e DCTFWeb ativos."
+                    notes = "Faturamento mensal de serviços TI no DF. EFD-Reinf e DCTFWeb ativos."
                 )
             )
             addClient(
@@ -1193,16 +1193,16 @@ class CrmRepository(
                     indDesoneracaoFolha = true,
                     certificadoTipo = "A3_TOKEN",
                     certificadoValidade = "20/08/2027",
-                    accountantOwner = "Marcos VinÃ­cius",
+                    accountantOwner = "Marcos Vinícius",
                     monthlyFeeBrl = 4800.0,
                     active = true,
-                    notes = "Obras pÃºblicas, CPRB desoneraÃ§Ã£o folha, retenÃ§Ãµes INSS e EFD-Reinf."
+                    notes = "Obras públicas, CPRB desoneração folha, retenções INSS e EFD-Reinf."
                 )
             )
             addClient(
                 ClientRecord(
-                    companyName = "VÃ©rtice LogÃ­stica S.A.",
-                    tradeName = "VÃ©rtice LogÃ­stica",
+                    companyName = "Vértice Logística S.A.",
+                    tradeName = "Vértice Logística",
                     cnpj = "33.112.445/0001-05",
                     naturezaJuridica = "205-4",
                     cnaePrincipal = "4930-2/02",
@@ -1231,18 +1231,18 @@ class CrmRepository(
                     fapFator = 1.25,
                     certificadoTipo = "PROCURACAO_ECAC",
                     certificadoValidade = "10/05/2028",
-                    accountantOwner = "Diretoria ContÃ¡bil",
+                    accountantOwner = "Diretoria Contábil",
                     monthlyFeeBrl = 6400.0,
                     active = true,
-                    notes = "Lucro Real trimestral com SPED ECD/ECF, EFD-ContribuiÃ§Ãµes NÃ£o-Cumulativo."
+                    notes = "Lucro Real trimestral com SPED ECD/ECF, EFD-Contribuições Não-Cumulativo."
                 )
             )
 
             val fiscalDeptId = addDepartment(
                 DepartmentRecord(
-                    name = "Fiscal & TributÃ¡rio",
+                    name = "Fiscal & Tributário",
                     code = "FIS",
-                    description = "ApuraÃ§Ã£o DAS, DCTFWeb, EFD-Reinf, SPED Fiscal e obrigaÃ§Ãµes acessÃ³rias.",
+                    description = "Apuração DAS, DCTFWeb, EFD-Reinf, SPED Fiscal e obrigações acessórias.",
                     managerName = "Ana Carolina (CRC-DF)",
                     slaHoursDefault = 24,
                     active = true
@@ -1252,8 +1252,8 @@ class CrmRepository(
                 DepartmentRecord(
                     name = "Departamento Pessoal & eSocial",
                     code = "DP",
-                    description = "Folha de pagamento, eventos periÃ³dicos eSocial, FGTS Digital e SST.",
-                    managerName = "Marcos VinÃ­cius Rocha",
+                    description = "Folha de pagamento, eventos periódicos eSocial, FGTS Digital e SST.",
+                    managerName = "Marcos Vinícius Rocha",
                     slaHoursDefault = 48,
                     active = true
                 )
@@ -1262,7 +1262,7 @@ class CrmRepository(
                 DepartmentRecord(
                     name = "Contabilidade & SPED ECD",
                     code = "CTB",
-                    description = "Balancetes, DRE, conciliaÃ§Ã£o bancÃ¡ria, SPED ECD e ECF.",
+                    description = "Balancetes, DRE, conciliação bancária, SPED ECD e ECF.",
                     managerName = "Camila Teixeira Lima",
                     slaHoursDefault = 72,
                     active = true
@@ -1277,14 +1277,14 @@ class CrmRepository(
                     roleTitle = "Coordenadora Fiscal",
                     crcNumber = "CRC-DF 018492/O",
                     departmentId = fiscalDeptId,
-                    departmentName = "Fiscal & TributÃ¡rio",
+                    departmentName = "Fiscal & Tributário",
                     specialty = "TAX",
                     active = true
                 )
             ).getOrDefault("")
             val marcosStaffId = addStaffMember(
                 StaffMember(
-                    fullName = "Marcos VinÃ­cius Rocha",
+                    fullName = "Marcos Vinícius Rocha",
                     email = "marcos.dp@gcontadf.com",
                     phone = "(61) 99923-8810",
                     roleTitle = "Especialista eSocial & DP",
@@ -1300,7 +1300,7 @@ class CrmRepository(
                     fullName = "Camila Teixeira Lima",
                     email = "camila.contabil@gcontadf.com",
                     phone = "(61) 99855-7120",
-                    roleTitle = "Contadora SÃªnior",
+                    roleTitle = "Contadora Sênior",
                     crcNumber = "CRC-DF 019733/O",
                     departmentId = contabDeptId,
                     departmentName = "Contabilidade & SPED ECD",
@@ -1311,10 +1311,10 @@ class CrmRepository(
 
             val req1Id = addClientRequest(
                 ClientRequest(
-                    clientName = "Tech Brasil SoluÃ§Ãµes Ltda",
+                    clientName = "Tech Brasil Soluções Ltda",
                     clientCnpj = "12.345.678/0001-90",
-                    title = "ApuraÃ§Ã£o DAS & RetenÃ§Ãµes ISS",
-                    description = "ConferÃªncia de notas fiscais de serviÃ§o emitidas no DF e apuraÃ§Ã£o Simples Nacional.",
+                    title = "Apuração DAS & Retenções ISS",
+                    description = "Conferência de notas fiscais de serviço emitidas no DF e apuração Simples Nacional.",
                     category = "TAX",
                     taxRegime = "SIMPLES",
                     priority = "URGENT",
@@ -1323,8 +1323,8 @@ class CrmRepository(
                     staffId = anaStaffId,
                     staffName = "Ana Carolina Mendes",
                     departmentId = fiscalDeptId,
-                    departmentName = "Fiscal & TributÃ¡rio",
-                    resolutionNotes = "XMLs importados; aguardando validaÃ§Ã£o final de alÃ­quota ISS.",
+                    departmentName = "Fiscal & Tributário",
+                    resolutionNotes = "XMLs importados; aguardando validação final de alíquota ISS.",
                     dueDateEpochMs = now + 2 * dayMs
                 )
             ).getOrDefault("")
@@ -1333,14 +1333,14 @@ class CrmRepository(
                     clientName = "Grupo Horizonte Engenharia Ltda",
                     clientCnpj = "44.987.321/0001-12",
                     title = "Fechamento Folha & eSocial",
-                    description = "Processamento de admissÃµes, fÃ©rias e envio de eventos periÃ³dicos ao eSocial.",
+                    description = "Processamento de admissões, férias e envio de eventos periódicos ao eSocial.",
                     category = "PAYROLL",
                     taxRegime = "PRESUMIDO",
                     priority = "HIGH",
                     status = "AWAITING_DOCS",
-                    assignedTo = "Marcos VinÃ­cius Rocha",
+                    assignedTo = "Marcos Vinícius Rocha",
                     staffId = marcosStaffId,
-                    staffName = "Marcos VinÃ­cius Rocha",
+                    staffName = "Marcos Vinícius Rocha",
                     departmentId = dpDeptId,
                     departmentName = "Departamento Pessoal & eSocial",
                     resolutionNotes = "Solicitado atestado admissional e folha de ponto ao cliente.",
@@ -1349,10 +1349,10 @@ class CrmRepository(
             )
             addClientRequest(
                 ClientRequest(
-                    clientName = "VÃ©rtice LogÃ­stica S.A.",
+                    clientName = "Vértice Logística S.A.",
                     clientCnpj = "33.112.445/0001-05",
                     title = "DRE & Balancete Trimestral",
-                    description = "ConciliaÃ§Ã£o bancÃ¡ria e entrega de demonstraÃ§Ãµes contÃ¡beis para auditoria.",
+                    description = "Conciliação bancária e entrega de demonstrações contábeis para auditoria.",
                     category = "ACCOUNTING",
                     taxRegime = "REAL",
                     priority = "MEDIUM",
@@ -1369,9 +1369,9 @@ class CrmRepository(
 
             addTaxDeadline(
                 TaxDeadline(
-                    clientName = "Tech Brasil SoluÃ§Ãµes Ltda",
+                    clientName = "Tech Brasil Soluções Ltda",
                     obligationCode = "DAS",
-                    description = "Simples Nacional - CompetÃªncia Atual",
+                    description = "Simples Nacional - Competência Atual",
                     dueDateEpochMs = now + dayMs,
                     amountBrl = 4850.90,
                     status = "URGENT",
@@ -1382,7 +1382,7 @@ class CrmRepository(
                 TaxDeadline(
                     clientName = "Grupo Horizonte Engenharia",
                     obligationCode = "DCTF",
-                    description = "DeclaraÃ§Ã£o de DÃ©bitos e CrÃ©ditos TributÃ¡rios Federais",
+                    description = "Declaração de Débitos e Créditos Tributários Federais",
                     dueDateEpochMs = now - dayMs,
                     amountBrl = 12340.00,
                     status = "OVERDUE",
@@ -1391,9 +1391,9 @@ class CrmRepository(
             )
             addTaxDeadline(
                 TaxDeadline(
-                    clientName = "VÃ©rtice LogÃ­stica S.A.",
+                    clientName = "Vértice Logística S.A.",
                     obligationCode = "SPED-ECD",
-                    description = "EscrituraÃ§Ã£o ContÃ¡bil Digital",
+                    description = "Escrituração Contábil Digital",
                     dueDateEpochMs = now + 10 * dayMs,
                     amountBrl = 0.0,
                     status = "UPCOMING",
@@ -1403,7 +1403,7 @@ class CrmRepository(
 
             addSharedDocument(
                 SharedDocument(
-                    clientName = "Tech Brasil SoluÃ§Ãµes Ltda",
+                    clientName = "Tech Brasil Soluções Ltda",
                     title = "Guia DAS Novembro 2026.pdf",
                     category = "FISCAL",
                     sourceType = "GOOGLE_DRIVE",
@@ -1416,38 +1416,38 @@ class CrmRepository(
             )
             addCommunicationLog(
                 CommunicationLog(
-                    clientName = "Tech Brasil SoluÃ§Ãµes Ltda",
+                    clientName = "Tech Brasil Soluções Ltda",
                     staffId = anaStaffId,
                     staffName = "Ana Carolina Mendes",
                     departmentId = fiscalDeptId,
-                    departmentName = "Fiscal & TributÃ¡rio",
+                    departmentName = "Fiscal & Tributário",
                     channel = "WHATSAPP",
                     direction = "OUTBOUND",
                     subject = "Alerta de Prazo DAS - 24h",
-                    summary = "Ana Carolina enviou guia DAS com cÃ³digo de barras e link do Google Drive para o sÃ³cio.",
+                    summary = "Ana Carolina enviou guia DAS com código de barras e link do Google Drive para o sócio.",
                     requestId = req1Id,
-                    requestTitle = "ApuraÃ§Ã£o DAS & RetenÃ§Ãµes ISS"
+                    requestTitle = "Apuração DAS & Retenções ISS"
                 )
             )
             addCommunicationLog(
                 CommunicationLog(
                     clientName = "Grupo Horizonte Engenharia Ltda",
                     staffId = marcosStaffId,
-                    staffName = "Marcos VinÃ­cius Rocha",
+                    staffName = "Marcos Vinícius Rocha",
                     departmentId = dpDeptId,
                     departmentName = "Departamento Pessoal & eSocial",
                     channel = "EMAIL",
                     direction = "INBOUND",
                     subject = "Envio parcial de folha de ponto",
-                    summary = "RH da Horizonte encaminhou cartÃµes de ponto para conferÃªncia do fechamento eSocial.",
+                    summary = "RH da Horizonte encaminhou cartões de ponto para conferência do fechamento eSocial.",
                     requestId = "",
                     requestTitle = "Fechamento Folha & eSocial"
                 )
             )
             addPaymentTransaction(
                 PaymentTransaction(
-                    clientName = "Tech Brasil SoluÃ§Ãµes Ltda",
-                    description = "HonorÃ¡rios ContÃ¡beis Mensais",
+                    clientName = "Tech Brasil Soluções Ltda",
+                    description = "Honorários Contábeis Mensais",
                     amountBrl = 2950.00,
                     method = "PIX",
                     gatewayProvider = "ASAAS",
@@ -1457,8 +1457,8 @@ class CrmRepository(
             )
             addPaymentTransaction(
                 PaymentTransaction(
-                    clientName = "VÃ©rtice LogÃ­stica S.A.",
-                    description = "Consultoria TributÃ¡ria Lucro Real",
+                    clientName = "Vértice Logística S.A.",
+                    description = "Consultoria Tributária Lucro Real",
                     amountBrl = 6400.00,
                     method = "BOLETO",
                     gatewayProvider = "STRIPE",

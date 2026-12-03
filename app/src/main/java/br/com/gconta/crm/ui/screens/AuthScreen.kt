@@ -293,7 +293,7 @@ fun AuthScreen(
                                         } catch (_: Exception) {
                                             auth.createUserWithEmailAndPassword(localEmail.trim(), localPassword).await()
                                         }
-                                        val user = result.user ?: error("NÃ£o foi possÃ­vel criar a sessÃ£o local.")
+                                        val user = result.user ?: error("Não foi possível criar a sessão local.")
                                         val profileRef = FirebaseFirestore.getInstance(
                                             context.getString(R.string.firestore_database_id)
                                         ).collection("users").document(user.uid)
@@ -302,7 +302,7 @@ fun AuthScreen(
                                             profileRef.set(mapOf(
                                                 "userId" to user.uid,
                                                 "email" to localEmail.trim(),
-                                                "displayName" to "Conta DemonstraÃ§Ã£o Local",
+                                                "displayName" to "Conta Demonstração Local",
                                                 "role" to "ADMIN",
                                                 "active" to true,
                                                 "twoFactorEnabled" to false,
@@ -318,14 +318,14 @@ fun AuthScreen(
                                                 mapOf(
                                                     "role" to "ADMIN",
                                                     "active" to true,
-                                                    "displayName" to "Conta DemonstraÃ§Ã£o Local",
+                                                    "displayName" to "Conta Demonstração Local",
                                                     "updatedAt" to FieldValue.serverTimestamp()
                                                 )
                                             ).await()
                                         }
                                         onAuthSuccess()
                                     } catch (error: Exception) {
-                                        errorMessage = error.localizedMessage ?: "Falha na autenticaÃ§Ã£o local."
+                                        errorMessage = error.localizedMessage ?: "Falha na autenticação local."
                                     } finally {
                                         isLoading = false
                                     }

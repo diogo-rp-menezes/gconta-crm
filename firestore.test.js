@@ -629,7 +629,7 @@ test("Negative: cross-tenant read/write isolation between different escritorios"
       userId: ALICE_UID,
       email: "alice@escritorioa.com",
       displayName: "Alice Escritorio A",
-      role: "CLIENTE",
+      role: "CLIENT",
       active: true,
       twoFactorEnabled: false,
       lgpdConsentAccepted: true,
@@ -679,7 +679,7 @@ test("Negative: privilege escalation - non-admin cannot promote self or others t
       userId: ALICE_UID,
       email: "alice@empresa.com",
       displayName: "Alice",
-      role: "CLIENTE",
+      role: "CLIENT",
       active: true,
       twoFactorEnabled: false,
       lgpdConsentAccepted: true,
@@ -729,7 +729,7 @@ test("Negative: payment status tampering - client cannot mark ASAAS payment as P
       userId: ALICE_UID,
       email: "alice@empresa.com",
       displayName: "Alice",
-      role: "CLIENTE",
+      role: "CLIENT",
       active: true,
       twoFactorEnabled: false,
       lgpdConsentAccepted: true,
@@ -809,7 +809,7 @@ test("Negative: audit log immutability - update and delete denied", async () => 
       userId: ALICE_UID,
       email: "alice@empresa.com",
       displayName: "Alice",
-      role: "CLIENTE",
+      role: "CLIENT",
       active: true,
       twoFactorEnabled: false,
       lgpdConsentAccepted: true,
@@ -878,5 +878,100 @@ test("Negative: unauthenticated access denied to all collections", async () => {
   await assertFails(
     unauthDb.collection("users").doc(ALICE_UID).collection("client_requests").get()
   );
+});
+
+test("SharedDocument: accepts valid driveSyncStatus/driveSyncError and rejects invalid status", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = new Date(Date.now() - 5000);
+  const docsCol = aliceDb.collection("users").doc(ALICE_UID).collection("shared_documents");
+
+  await assertSucceeds(
+    docsCol.doc("doc_sync_ok").set({
+      userId: ALICE_UID,
+      clientName: "Tech Brasil Ltda",
+      title: "DAS 12/2026",
+      category: "FISCAL",
+      sourceType: "GOOGLE_DRIVE",
+      driveFileId: "",
+      driveUrl: "",
+      mimeType: "application/pdf",
+      fileSizeBytes: 12000,
+      sharedWithClient: true,
+      driveSyncStatus: "PENDING",
+      driveSyncError: "",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+
+  await assertSucceeds(
+    docsCol.doc("doc_sync_ok").update({
+      driveSyncStatus: "SYNCED",
+      driveFileId: "drive_123",
+      driveUrl: "https://drive.google.com/file/d/drive_123/view",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  await assertFails(
+    docsCol.doc("doc_sync_bad").set({
+      userId: ALICE_UID,
+      clientName: "Tech Brasil Ltda",
+      title: "DAS Inválido",
+      category: "FISCAL",
+      sourceType: "GOOGLE_DRIVE",
+      driveFileId: "",
+      driveUrl: "",
+      mimeType: "application/pdf",
+      fileSizeBytes: 12000,
+      sharedWithClient: true,
+      driveSyncStatus: "INVALID_STATUS",
+      driveSyncError: "",
+      createdAt: created,
+      updatedAt: created,
+    })
+  );
+});
+
+test("AI chat_sessions & messages: active owner CRUD allowed, cross-user denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const nowMs = Date.now() - 1000;
+
+  const sessionRef = aliceDb.collection("users").doc(ALICE_UID).collection("chat_sessions").doc("sess_1");
+  await assertSucceeds(
+    sessionRef.set({
+      id: "sess_1",
+      title: "Dúvida Simples Nacional",
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+      messageCount: 1,
+    })
+  );
+
+  const msgRef = sessionRef.collection("messages").doc("msg_1");
+  await assertSucceeds(
+    msgRef.set({
+      id: "msg_1",
+      isUser: true,
+      text: "Qual o prazo do DAS?",
+      timestampMs: nowMs,
+    })
+  );
+
+  await assertSucceeds(sessionRef.get());
+  await assertSucceeds(msgRef.get());
+
+  // Cross-user access denied
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("chat_sessions").doc("sess_1").get()
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("chat_sessions").doc("sess_1").collection("messages").doc("msg_1").get()
+  );
+
+  // Owner can delete message and session
+  await assertSucceeds(msgRef.delete());
+  await assertSucceeds(sessionRef.delete());
 });
 

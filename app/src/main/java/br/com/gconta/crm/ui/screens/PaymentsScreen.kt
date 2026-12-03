@@ -195,7 +195,7 @@ fun PaymentsScreen(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${pay.method} â€¢ ${pay.gatewayProvider} â€¢ ${pay.externalRef}",
+                                text = "${pay.method} • ${pay.gatewayProvider} • ${pay.externalRef}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -229,7 +229,7 @@ fun PaymentsScreen(
                                         val invoiceUri = Uri.parse(pay.invoiceUrl)
                                         require(invoiceUri.scheme == "https" &&
                                             (invoiceUri.host == "asaas.com" || invoiceUri.host?.endsWith(".asaas.com") == true)) {
-                                            "Link de pagamento invÃ¡lido."
+                                            "Link de pagamento inválido."
                                         }
                                         context.startActivity(Intent(Intent.ACTION_VIEW, invoiceUri))
                                     }.onFailure { onPostMessage(it.localizedMessage ?: strings.openPaymentInvoice) }

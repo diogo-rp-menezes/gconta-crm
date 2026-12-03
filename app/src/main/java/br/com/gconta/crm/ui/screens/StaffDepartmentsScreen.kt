@@ -309,7 +309,7 @@ fun StaffDepartmentsScreen(
                                         onClick = {
                                             deptFilterId = if (deptFilterId == dept.id) "ALL" else dept.id
                                         },
-                                        label = { Text("${dept.code} â€¢ ${dept.name}") }
+                                        label = { Text("${dept.code} • ${dept.name}") }
                                     )
                                 }
                             }
@@ -435,7 +435,7 @@ fun StaffDepartmentsScreen(
         AlertDialog(
             onDismissRequest = { deletingDept = null },
             title = { Text(strings.deleteDepartment) },
-            text = { Text("${strings.confirmDeleteDepartment}\n\n${target.code} â€” ${target.name}") },
+            text = { Text("${strings.confirmDeleteDepartment}\n\n${target.code} — ${target.name}") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -820,7 +820,7 @@ private fun StaffFormSheet(
                     value = roleTitle,
                     onValueChange = { roleTitle = it.take(80) },
                     label = { Text(strings.roleTitleLabel) },
-                    placeholder = { Text("Coordenador Fiscal / Analista ContÃ¡bil") },
+                    placeholder = { Text("Coordenador Fiscal / Analista Contábil") },
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -879,7 +879,7 @@ private fun StaffFormSheet(
                                     selectedDeptId = dept.id
                                     selectedDeptName = dept.name
                                 },
-                                label = { Text("${dept.code} â€¢ ${dept.name}") }
+                                label = { Text("${dept.code} • ${dept.name}") }
                             )
                         }
                     }
@@ -1027,7 +1027,7 @@ private fun DepartmentFormSheet(
                     value = name,
                     onValueChange = { name = it.take(100) },
                     label = { Text("${strings.departmentLabel} *") },
-                    placeholder = { Text("Fiscal & TributÃ¡rio") },
+                    placeholder = { Text("Fiscal & Tributário") },
                     isError = attempted && !nameValid,
                     supportingText = if (attempted && !nameValid) {
                         { Text(strings.validationNameRequired) }

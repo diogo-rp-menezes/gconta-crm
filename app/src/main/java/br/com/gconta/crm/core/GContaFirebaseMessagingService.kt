@@ -1,6 +1,7 @@
 package br.com.gconta.crm.core
 
 import android.util.Log
+import br.com.gconta.crm.R
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.messaging.FirebaseMessagingService
@@ -24,7 +25,7 @@ class GContaFirebaseMessagingService : FirebaseMessagingService() {
 
         val body = remoteMessage.notification?.body
             ?: remoteMessage.data["body"]
-            ?: "Nova notificaÃ§Ã£o do sistema"
+            ?: "Nova notificação do sistema"
 
         val notificationId = remoteMessage.data["notificationId"]?.toIntOrNull()
             ?: (System.currentTimeMillis() % 10000).toInt()
@@ -41,7 +42,9 @@ class GContaFirebaseMessagingService : FirebaseMessagingService() {
     private fun saveTokenToUserAccount(token: String) {
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         try {
-            val db = FirebaseFirestore.getInstance()
+            val db = FirebaseFirestore.getInstance(
+                applicationContext.getString(R.string.firestore_database_id)
+            )
             db.collection("users").document(uid)
                 .update("fcmToken", token)
                 .addOnSuccessListener {

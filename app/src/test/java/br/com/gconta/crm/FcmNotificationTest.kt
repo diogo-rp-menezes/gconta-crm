@@ -39,7 +39,7 @@ class FcmNotificationTest {
         val urgentRequest = ClientRequest(
             id = "req_12345",
             clientName = "Empresa Teste LTDA",
-            title = "EmissÃ£o URGENTE de CertidÃ£o",
+            title = "Emissão URGENTE de Certidão",
             category = "TAX",
             priority = RequestPriority.URGENT.name
         )
@@ -47,7 +47,7 @@ class FcmNotificationTest {
         val nonUrgentRequest = ClientRequest(
             id = "req_67890",
             clientName = "Empresa Normal LTDA",
-            title = "DÃºvida simples",
+            title = "Dúvida simples",
             category = "ACCOUNTING",
             priority = RequestPriority.LOW.name
         )

@@ -133,7 +133,7 @@ fun ClientFiscalDossierSheet(
                     if (client.accountantOwner.isNotBlank()) DossierLine(strings.accountantOwnerLabel, client.accountantOwner)
                 }
 
-                // 2. EndereÃ§o Fiscal (SPED Reg. 0005)
+                // 2. Endereço Fiscal (SPED Reg. 0005)
                 BentoCard(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     modifier = Modifier.fillMaxWidth()
@@ -147,7 +147,7 @@ fun ClientFiscalDossierSheet(
                     DossierLine(strings.cepLabel, InputValidators.formatCep(client.cep).ifBlank { "-" })
                     DossierLine(
                         strings.codigoMunicipioIbgeLabel,
-                        "${client.codigoMunicipioIbge.ifBlank { "-" }} â€¢ UF: ${client.uf.ifBlank { "-" }}"
+                        "${client.codigoMunicipioIbge.ifBlank { "-" }} • UF: ${client.uf.ifBlank { "-" }}"
                     )
                 }
 
@@ -159,13 +159,13 @@ fun ClientFiscalDossierSheet(
                     DossierSectionTitle(Icons.Filled.Badge, strings.clientSectionSped)
                     DossierLine(strings.regimeLabel, client.taxRegime)
                     DossierLine(strings.indAtivSpedLabel, if (client.indAtivSped == "0") "0 - Industrial / Equiparado" else "1 - Outros")
-                    DossierLine(strings.codIncTribLabel, "${client.codIncTrib} â€¢ ${strings.perfilSpedLabel}: ${client.perfilSped}")
+                    DossierLine(strings.codIncTribLabel, "${client.codIncTrib} • ${strings.perfilSpedLabel}: ${client.perfilSped}")
                     val obrList = buildList {
                         if (client.spedEcdObrigatorio) add("ECD")
                         if (client.spedEcfObrigatorio) add("ECF")
                         if (client.efdReinfObrigatorio) add("EFD-Reinf")
                         if (client.dctfWebAtivo) add("DCTFWeb")
-                    }.joinToString(" â€¢ ").ifEmpty { "-" }
+                    }.joinToString(" • ").ifEmpty { "-" }
                     DossierLine(strings.spedObligationsSummary, obrList)
                 }
 
@@ -176,9 +176,9 @@ fun ClientFiscalDossierSheet(
                 ) {
                     DossierSectionTitle(Icons.Filled.VerifiedUser, strings.clientSectionEsocial)
                     DossierLine(strings.classTribEsocialLabel, client.classTribEsocial.ifBlank { "-" })
-                    DossierLine(strings.fpasCodeLabel, "${client.fpasCode.ifBlank { "-" }} â€¢ Terc: ${client.codigoTerceiros.ifBlank { "-" }}")
-                    DossierLine("RAT / FAP", "${client.ratAliquota}% â€¢ FAP ${client.fapFator}")
-                    DossierLine(strings.desoneracaoFolhaLabel, if (client.indDesoneracaoFolha) "Sim (CPRB)" else "NÃ£o")
+                    DossierLine(strings.fpasCodeLabel, "${client.fpasCode.ifBlank { "-" }} • Terc: ${client.codigoTerceiros.ifBlank { "-" }}")
+                    DossierLine("RAT / FAP", "${client.ratAliquota}% • FAP ${client.fapFator}")
+                    DossierLine(strings.desoneracaoFolhaLabel, if (client.indDesoneracaoFolha) "Sim (CPRB)" else "Não")
                     DossierLine(
                         strings.certificadoTipoLabel,
                         "${client.certificadoTipo} (${client.certificadoValidade.ifBlank { "-" }})"
@@ -290,7 +290,7 @@ fun ClientFiscalFormSheet(
         )
     }
 
-    // Section 1: EndereÃ§o Fiscal (SPED Reg. 0005 / IBGE)
+    // Section 1: Endereço Fiscal (SPED Reg. 0005 / IBGE)
     var cepDigits by remember(initialClient) {
         mutableStateOf(initialClient?.cep?.filter { it.isDigit() }?.take(8).orEmpty())
     }
@@ -400,7 +400,7 @@ fun ClientFiscalFormSheet(
             ) {
                 listOf(
                     "1. RFB",
-                    "2. EndereÃ§o/IBGE",
+                    "2. Endereço/IBGE",
                     "3. SPED/Fiscal",
                     "4. eSocial/Cert."
                 ).forEachIndexed { idx, label ->
@@ -740,7 +740,7 @@ fun ClientFiscalFormSheet(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf("1" to "1 - NÃ£o-Cumulativo", "2" to "2 - Cumulativo", "3" to "3 - Ambos").forEach { (code, lbl) ->
+                            listOf("1" to "1 - Não-Cumulativo", "2" to "2 - Cumulativo", "3" to "3 - Ambos").forEach { (code, lbl) ->
                                 FilterChip(
                                     selected = codIncTrib == code,
                                     onClick = { codIncTrib = code },

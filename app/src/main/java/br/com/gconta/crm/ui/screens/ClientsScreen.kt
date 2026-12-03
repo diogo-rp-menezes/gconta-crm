@@ -402,7 +402,7 @@ private fun ClientFiscalBentoCard(
             .fillMaxWidth()
             .testTag("client_card_${cli.id}")
     ) {
-        // Header: Avatar + RazÃ£o Social + Status
+        // Header: Avatar + Razão Social + Status
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -470,7 +470,7 @@ private fun ClientFiscalBentoCard(
                 val loc = buildString {
                     if (cli.uf.isNotBlank()) append(cli.uf)
                     if (cli.codigoMunicipioIbge.isNotBlank()) {
-                        if (isNotEmpty()) append(" â€¢ ")
+                        if (isNotEmpty()) append(" • ")
                         append("IBGE ${cli.codigoMunicipioIbge}")
                     }
                 }

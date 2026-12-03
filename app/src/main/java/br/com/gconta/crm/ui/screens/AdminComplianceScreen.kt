@@ -487,7 +487,7 @@ fun AdminComplianceScreen(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf("pt" to "PortuguÃªs", "en" to "English", "es" to "EspaÃ±ol").forEach { (code, label) ->
+                    listOf("pt" to "Português", "en" to "English", "es" to "Español").forEach { (code, label) ->
                         FilterChip(
                             selected = currentLanguage == code,
                             onClick = { onLanguageChange(code) },

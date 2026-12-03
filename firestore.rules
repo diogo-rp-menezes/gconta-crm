@@ -28,38 +28,31 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // --- Custom Claims (reduz chamadas get() ao Firestore) ---
-    // Espera-se que o Firebase Auth defina os seguintes custom claims:
-    //   role: "ADMIN" | "CONTADOR" | "ASSISTENTE" | "CLIENTE"
-    //   escritorioId: string (ID do escritório/tenant)
-    function getRole() {
-      return request.auth.token.role;
-    }
-
-    function getEscritorioId() {
-      return request.auth.token.escritorioId;
-    }
-
-    function hasRole(role) {
-      return isSignedIn() && getRole() == role;
-    }
-
-    function hasAnyRole(roles) {
-      return isSignedIn() && roles.hasAny([getRole()]);
-    }
-
-    function isAdmin() {
-      return hasRole("ADMIN") || hasRole("CONTADOR");
+    // --- Auth & Role Helpers (Custom Claims + Firestore fallback) ---
+    function isNotSuspended(uid) {
+      return !exists(/databases/$(database)/documents/users/$(uid)) ||
+             get(/databases/$(database)/documents/users/$(uid)).data.active == true;
     }
 
     function isBootstrappedAdmin() {
       return isSignedIn() &&
              request.auth.token.email == 'diretoria@gcontadf.com' &&
-             request.auth.token.email_verified == true;
+             request.auth.token.email_verified == true &&
+             isNotSuspended(request.auth.uid);
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() &&
+              isNotSuspended(request.auth.uid) &&
+              (
+                ('role' in request.auth.token && request.auth.token.role == 'ADMIN') ||
+                exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+              ));
     }
 
     function isActiveOwner(userId) {
-      return isOwner(userId) && hasAnyRole(["ADMIN", "CONTADOR", "ASSISTENTE", "CLIENTE"]);
+      return isOwner(userId) && isNotSuspended(userId);
     }
 
     function isValidTimestamp(ts) {
@@ -74,6 +67,7 @@ service cloud.firestore {
              data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
              data.role in ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'CLIENT'] &&
              data.active is bool &&
+             (!('fcmToken' in data) || (data.fcmToken is string && data.fcmToken.size() <= 512)) &&
              data.twoFactorEnabled is bool &&
              (!('totpSecret' in data) || (data.totpSecret is string && data.totpSecret.size() <= 128)) &&
              data.lgpdConsentAccepted is bool &&
@@ -193,7 +187,9 @@ service cloud.firestore {
              data.driveUrl is string && data.driveUrl.size() <= 500 &&
              data.mimeType is string && data.mimeType.size() <= 100 &&
              data.fileSizeBytes is int && data.fileSizeBytes >= 0 &&
-             data.sharedWithClient is bool;
+             data.sharedWithClient is bool &&
+             (!('driveSyncStatus' in data) || data.driveSyncStatus in ['PENDING', 'UPLOADING', 'SYNCED', 'FAILED']) &&
+             (!('driveSyncError' in data) || (data.driveSyncError is string && data.driveSyncError.size() <= 500));
     }
 
     function isValidCommunicationLog(data) {
@@ -261,7 +257,7 @@ service cloud.firestore {
                        incoming().userId == request.auth.uid &&
                          (incoming().role == 'CLIENT' || (incoming().role == 'ADMIN' && isBootstrappedAdmin())) &&
                        incoming().keys().hasAll(['userId', 'email', 'displayName', 'role', 'active', 'twoFactorEnabled', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'active', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'email', 'displayName', 'role', 'active', 'fcmToken', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'createdAt', 'updatedAt']) &&
                        isValidTimestamp(incoming().createdAt) &&
                        isValidTimestamp(incoming().updatedAt) &&
                        isValidUserProfile(incoming());
@@ -274,7 +270,7 @@ service cloud.firestore {
                        isValidTimestamp(incoming().updatedAt) &&
                        (
                          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'active', 'displayName', 'updatedAt'])) ||
-                         (isActiveOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'updatedAt']))
+                         (isActiveOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'fcmToken', 'twoFactorEnabled', 'totpSecret', 'lgpdConsentAccepted', 'preferredLanguage', 'darkMode', 'updatedAt']))
                        );
 
       allow delete: if isValidId(userId) && (isOwner(userId) || isBootstrappedAdmin());
@@ -411,7 +407,7 @@ service cloud.firestore {
                          isActiveOwner(userId) &&
                          incoming().userId == request.auth.uid &&
                          incoming().keys().hasAll(['userId', 'clientName', 'title', 'category', 'sourceType', 'driveFileId', 'driveUrl', 'mimeType', 'fileSizeBytes', 'sharedWithClient', 'createdAt', 'updatedAt']) &&
-                         incoming().keys().hasOnly(['userId', 'clientName', 'title', 'category', 'sourceType', 'driveFileId', 'driveUrl', 'mimeType', 'fileSizeBytes', 'sharedWithClient', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'clientName', 'title', 'category', 'sourceType', 'driveFileId', 'driveUrl', 'mimeType', 'fileSizeBytes', 'sharedWithClient', 'driveSyncStatus', 'driveSyncError', 'createdAt', 'updatedAt']) &&
                          isValidTimestamp(incoming().createdAt) &&
                          isValidTimestamp(incoming().updatedAt) &&
                          isValidSharedDocument(incoming());
@@ -421,7 +417,7 @@ service cloud.firestore {
                          incoming().createdAt == existing().createdAt &&
                          isValidTimestamp(incoming().updatedAt) &&
                          (isActiveOwner(userId) || isAdmin()) &&
-                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'driveFileId', 'driveUrl', 'sharedWithClient', 'updatedAt']);
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'driveFileId', 'driveUrl', 'sharedWithClient', 'driveSyncStatus', 'driveSyncError', 'updatedAt']);
         allow delete: if isValidId(userId) && isValidId(docId) && (isActiveOwner(userId) || isAdmin());
       }
 
@@ -481,7 +477,55 @@ service cloud.firestore {
                          isValidTimestamp(incoming().createdAt) &&
                          isValidAuditLog(incoming());
         allow update: if false;
-        allow delete: if isValidId(userId) && isValidId(logId) && (isActiveOwner(userId) || isBootstrappedAdmin());
+        allow delete: if false;
+      }
+
+      // AI support chat sessions: owner-only, isolated per tenant.
+      match /chat_sessions/{sessionId} {
+        function isValidChatSession(data) {
+          return data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+                 data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+                 data.createdAtMs is int && data.createdAtMs >= 0 &&
+                 data.updatedAtMs is int && data.updatedAtMs >= 0 &&
+                 data.messageCount is int && data.messageCount >= 0;
+        }
+
+        function isValidChatMessage(data) {
+          return data.id is string && data.id.size() >= 1 && data.id.size() <= 128 &&
+                 data.isUser is bool &&
+                 data.text is string && data.text.size() <= 20000 &&
+                 data.timestampMs is int && data.timestampMs >= 0;
+        }
+
+        allow get: if isValidId(userId) && isValidId(sessionId) && isActiveOwner(userId);
+        allow list: if isValidId(userId) && isActiveOwner(userId);
+        allow create: if isValidId(userId) && isValidId(sessionId) &&
+                         isActiveOwner(userId) &&
+                         incoming().keys().hasOnly(['id', 'title', 'createdAtMs', 'updatedAtMs', 'messageCount']) &&
+                         incoming().id == sessionId &&
+                         isValidChatSession(incoming());
+        allow update: if isValidId(userId) && isValidId(sessionId) &&
+                         isActiveOwner(userId) &&
+                         incoming().keys().hasOnly(['id', 'title', 'createdAtMs', 'updatedAtMs', 'messageCount']) &&
+                         incoming().id == sessionId &&
+                         isValidChatSession(incoming());
+        allow delete: if isValidId(userId) && isValidId(sessionId) && isActiveOwner(userId);
+
+        match /messages/{messageId} {
+          allow get: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId) && isActiveOwner(userId);
+          allow list: if isValidId(userId) && isValidId(sessionId) && isActiveOwner(userId);
+          allow create: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId) &&
+                           isActiveOwner(userId) &&
+                           incoming().keys().hasOnly(['id', 'isUser', 'text', 'timestampMs']) &&
+                           incoming().id == messageId &&
+                           isValidChatMessage(incoming());
+          allow update: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId) &&
+                           isActiveOwner(userId) &&
+                           incoming().keys().hasOnly(['id', 'isUser', 'text', 'timestampMs']) &&
+                           incoming().id == messageId &&
+                           isValidChatMessage(incoming());
+          allow delete: if isValidId(userId) && isValidId(sessionId) && isValidId(messageId) && isActiveOwner(userId);
+        }
       }
     }
   }

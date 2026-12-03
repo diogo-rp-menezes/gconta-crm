@@ -16,7 +16,7 @@ class AsaasFunctionsClient(
     suspend fun isConfigured(): Result<Boolean> = try {
         val response = functions.getHttpsCallable("asaasIntegrationStatus").call().await()
         val data = response.data as? Map<*, *>
-            ?: throw IllegalStateException("Resposta invÃ¡lida do serviÃ§o de cobranÃ§a.")
+            ?: throw IllegalStateException("Resposta inválida do serviço de cobrança.")
         Result.success(data["ready"] == true)
     } catch (error: Exception) {
         Result.failure(error)
@@ -36,7 +36,7 @@ class AsaasFunctionsClient(
             )
             .await()
         val data = response.data as? Map<*, *>
-            ?: throw IllegalStateException("Resposta invÃ¡lida do serviÃ§o de cobranÃ§a.")
+            ?: throw IllegalStateException("Resposta inválida do serviço de cobrança.")
         Result.success(
             AsaasChargeResult(
                 paymentId = data["paymentId"] as? String ?: payment.id,

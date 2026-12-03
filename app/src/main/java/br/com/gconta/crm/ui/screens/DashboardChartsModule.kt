@@ -363,7 +363,7 @@ fun ResolvedByDepartmentChartCard(
                                     )
                                     Spacer(Modifier.width(6.dp))
                                     Text(
-                                        text = "${bucket.code} â€¢ ${bucket.name}",
+                                        text = "${bucket.code} • ${bucket.name}",
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
@@ -401,7 +401,7 @@ fun ResolvedByDepartmentChartCard(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "${b.name} (${b.code}): ${b.resolvedCount} ${strings.resolvedLabel} â€¢ ${b.openCount} ${strings.openLabel} â€¢ SLA ${b.slaHours}h â€¢ ${b.resolutionRatePercent}%",
+                                text = "${b.name} (${b.code}): ${b.resolvedCount} ${strings.resolvedLabel} • ${b.openCount} ${strings.openLabel} • SLA ${b.slaHours}h • ${b.resolutionRatePercent}%",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(12.dp)
@@ -665,14 +665,14 @@ fun TaxDeadlinesStatusChartCard(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "${bucket.label}: ${bucket.count} ${strings.totalObligationsLabel} â€¢ ${brlFormat.format(bucket.totalAmountBrl)}",
+                                    text = "${bucket.label}: ${bucket.count} ${strings.totalObligationsLabel} • ${brlFormat.format(bucket.totalAmountBrl)}",
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = bucket.color
                                 )
                                 bucket.sampleObligations.take(2).forEach { td ->
                                     Text(
-                                        text = "â€¢ ${td.obligationCode} â€” ${td.clientName} (${brlFormat.format(td.amountBrl)})",
+                                        text = "• ${td.obligationCode} — ${td.clientName} (${brlFormat.format(td.amountBrl)})",
                                         style = MaterialTheme.typography.bodySmall,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
@@ -870,7 +870,7 @@ fun ObligationsBarBentoCard(
     val bars = listOf(
         Triple("Fiscal", taxCount, Emerald500),
         Triple("Folha", payrollCount, Sky600),
-        Triple("ContÃ¡bil", accountingCount, Amber500),
+        Triple("Contábil", accountingCount, Amber500),
         Triple("Financeiro", payCount, MaterialTheme.colorScheme.primary)
     )
     BentoCard(modifier = modifier) {

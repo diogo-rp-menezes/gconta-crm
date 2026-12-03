@@ -63,8 +63,8 @@ object FcmNotificationHelper {
     fun notifyUrgentClientRequest(context: Context, request: ClientRequest): Boolean {
         if (request.priority != RequestPriority.URGENT.name) return false
 
-        val title = "Nova SolicitaÃ§Ã£o Urgente â€¢ ${request.clientName}"
-        val body = "SolicitaÃ§Ã£o #${request.id.takeLast(6).uppercase()}: ${request.title} (${request.category})"
+        val title = "Nova Solicitação Urgente • ${request.clientName}"
+        val body = "Solicitação #${request.id.takeLast(6).uppercase()}: ${request.title} (${request.category})"
         val notifId = (request.id.hashCode() and 0x7FFFFFFF) % 10000 + 2000
 
         val dataMap = mapOf(
@@ -90,7 +90,7 @@ object FcmNotificationHelper {
     fun notifyExpiringTaxDeadline(context: Context, deadline: TaxDeadline): Boolean {
         val sdf = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
         val dueDateStr = sdf.format(Date(deadline.dueDateEpochMs))
-        val title = "Vencimento Fiscal PrÃ³ximo â€¢ ${deadline.obligationCode}"
+        val title = "Vencimento Fiscal Próximo • ${deadline.obligationCode}"
         val body = "Guia ${deadline.obligationCode} da empresa ${deadline.clientName} vence em $dueDateStr."
         val notifId = (deadline.id.hashCode() and 0x7FFFFFFF) % 10000 + 5000
 
