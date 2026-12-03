@@ -588,6 +588,7 @@ fun MainShellScreen(
                                 onAdvanceRequestStatus = workspaceViewModel::advanceRequestStatus,
                                 onDeleteRequest = workspaceViewModel::deleteRequest,
                                 onCreateDeadline = workspaceViewModel::createDeadline,
+                                onGenerateMonthlyDeadlines = workspaceViewModel::generateMonthlyRecurringDeadlines,
                                 onMarkDeadlineFiled = workspaceViewModel::markDeadlineFiled,
                                 onDeleteDeadline = workspaceViewModel::deleteDeadline,
                                 onCreateDocument = workspaceViewModel::createDocument,

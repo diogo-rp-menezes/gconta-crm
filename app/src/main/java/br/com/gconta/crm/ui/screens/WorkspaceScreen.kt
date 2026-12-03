@@ -120,6 +120,7 @@ fun WorkspaceScreen(
     onAdvanceRequestStatus: (ClientRequest) -> Unit,
     onDeleteRequest: (String) -> Unit,
     onCreateDeadline: (TaxDeadline) -> Unit,
+    onGenerateMonthlyDeadlines: (List<ClientRecord>) -> Unit = {},
     onMarkDeadlineFiled: (String) -> Unit,
     onDeleteDeadline: (String) -> Unit,
     onCreateDocument: (SharedDocument) -> Unit,
@@ -365,12 +366,29 @@ fun WorkspaceScreen(
                                 doneCount = deadlines.count { it.status == "FILED" }
                             )
                         }
+                        if (clients.any { it.active }) {
+                            item {
+                                OutlinedButton(
+                                    onClick = { onGenerateMonthlyDeadlines(clients) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .testTag("generate_monthly_deadlines_button")
+                                ) {
+                                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Gerar competência fiscal do mês")
+                                }
+                            }
+                        }
                         item {
                             WorkspaceDeadlinesListContent(
                                 strings = strings,
                                 filteredDeadlines = filteredDeadlines,
                                 dateFormat = dateFormat,
-                                brlFormat = brlFormat
+                                brlFormat = brlFormat,
+                                onMarkFiled = onMarkDeadlineFiled,
+                                onDeleteDeadline = onDeleteDeadline
                             )
                         }
                     }

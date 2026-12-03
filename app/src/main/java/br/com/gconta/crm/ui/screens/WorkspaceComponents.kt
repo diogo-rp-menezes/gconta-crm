@@ -388,6 +388,8 @@ fun WorkspaceDeadlinesListContent(
     filteredDeadlines: List<TaxDeadline>,
     dateFormat: SimpleDateFormat,
     brlFormat: NumberFormat,
+    onMarkFiled: (String) -> Unit = {},
+    onDeleteDeadline: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier) {
@@ -429,7 +431,7 @@ fun WorkspaceDeadlinesListContent(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (td.status != "FILED") {
                                 FilledTonalButton(
-                                    onClick = {},
+                                    onClick = { onMarkFiled(td.id) },
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) {
                                     Icon(Icons.Filled.TaskAlt, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -438,7 +440,7 @@ fun WorkspaceDeadlinesListContent(
                                 }
                             }
                             IconButton(
-                                onClick = {},
+                                onClick = { onDeleteDeadline(td.id) },
                                 modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(Icons.Filled.Delete, contentDescription = strings.deleteLabel, tint = MaterialTheme.colorScheme.error)

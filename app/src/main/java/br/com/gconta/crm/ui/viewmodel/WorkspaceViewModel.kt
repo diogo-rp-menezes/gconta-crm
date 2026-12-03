@@ -5,6 +5,8 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import br.com.gconta.crm.core.FcmNotificationHelper
+import br.com.gconta.crm.core.FiscalRecurrenceGenerator
+import br.com.gconta.crm.data.model.ClientRecord
 import br.com.gconta.crm.data.model.ClientRequest
 import br.com.gconta.crm.data.model.CommunicationLog
 import br.com.gconta.crm.data.model.DeadlineStatus
@@ -23,6 +25,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Calendar
 import java.util.UUID
 
 class WorkspaceViewModel(
@@ -175,6 +178,35 @@ class WorkspaceViewModel(
         viewModelScope.launch {
             val res = repository.deleteTaxDeadline(deadlineId)
             if (res.isFailure) res.exceptionOrNull()?.localizedMessage?.let(onMessage)
+        }
+    }
+
+    fun generateMonthlyRecurringDeadlines(clients: List<ClientRecord>) {
+        viewModelScope.launch {
+            _isBusy.value = true
+            val cal = Calendar.getInstance()
+            val year = cal.get(Calendar.YEAR)
+            val monthOneBased = cal.get(Calendar.MONTH) + 1
+            val existing = (deadlines.value as? UiState.Success)?.data.orEmpty()
+            val missing = FiscalRecurrenceGenerator.generateMissingForMonth(
+                clients = clients,
+                existingDeadlines = existing,
+                year = year,
+                monthOneBased = monthOneBased
+            )
+            if (missing.isEmpty()) {
+                _isBusy.value = false
+                onMessage("Todas as obrigações recorrentes do mês já foram geradas")
+                return@launch
+            }
+            var createdCount = 0
+            missing.forEach { deadline ->
+                if (repository.addTaxDeadline(deadline).isSuccess) {
+                    createdCount += 1
+                }
+            }
+            _isBusy.value = false
+            onMessage("$createdCount obrigações recorrentes geradas para %02d/%04d".format(monthOneBased, year))
         }
     }
 
