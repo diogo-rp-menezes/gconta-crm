@@ -1,9 +1,12 @@
 const crypto = require("node:crypto");
 const { initializeApp } = require("firebase-admin/app");
 const { getFirestore, Timestamp, FieldValue } = require("firebase-admin/firestore");
+const { getMessaging } = require("firebase-admin/messaging");
 const { defineSecret } = require("firebase-functions/params");
 const { HttpsError, onCall, onRequest } = require("firebase-functions/v2/https");
+const { onSchedule } = require("firebase-functions/v2/scheduler");
 const { logger } = require("firebase-functions");
+const { classifyDeadlineAlert, classifyPaymentAlert, buildFcmMessage } = require("./alerts");
 
 const ASAAS_API_KEY = defineSecret("ASAAS_API_KEY");
 const ASAAS_WEBHOOK_TOKEN = defineSecret("ASAAS_WEBHOOK_TOKEN");
@@ -424,5 +427,105 @@ exports.asaasWebhook = onRequest(
       logger.error("Failed to process Asaas webhook", { eventId, error: error?.message });
       return response.status(500).send("Processing failed");
     }
+  }
+);
+
+async function fetchUserFcmToken(uid, cache) {
+  if (!uid) return "";
+  if (cache.has(uid)) return cache.get(uid);
+  const snap = await DB.doc(`users/${uid}`).get();
+  const token = snap.exists && snap.get("active") === true ? String(snap.get("fcmToken") || "").trim() : "";
+  cache.set(uid, token);
+  return token;
+}
+
+exports.dailyFiscalAndBillingAlerts = onSchedule(
+  {
+    schedule: "every day 08:00",
+    timeZone: "America/Sao_Paulo",
+    region: "us-central1",
+    maxInstances: 1,
+  },
+  async () => {
+    const nowMs = Date.now();
+    const tokenCache = new Map();
+    const messaging = getMessaging(APP);
+    let sentCount = 0;
+
+    const [deadlinesSnap, paymentsSnap] = await Promise.all([
+      DB.collectionGroup("tax_deadlines").where("status", "in", ["UPCOMING", "URGENT", "OVERDUE"]).get(),
+      DB.collectionGroup("payments").where("status", "in", ["PENDING", "OVERDUE"]).get(),
+    ]);
+
+    for (const doc of deadlinesSnap.docs) {
+      const data = doc.data();
+      const alert = classifyDeadlineAlert(data, nowMs);
+      if (!alert) continue;
+
+      const token = await fetchUserFcmToken(data.userId, tokenCache);
+      if (token) {
+        try {
+          await messaging.send(
+            buildFcmMessage({
+              token,
+              title: alert.title,
+              body: alert.body,
+              type: "EXPIRING_TAX_DEADLINE",
+              targetId: doc.id,
+              route: "workspace",
+              workspaceSubTab: 1,
+            })
+          );
+          sentCount += 1;
+        } catch (err) {
+          logger.warn("Failed to send deadline FCM push", { docId: doc.id, code: err?.code });
+        }
+      }
+
+      await doc.ref.update({
+        status: alert.nextStatus,
+        alertSent: alert.stage === "D1" || alert.stage === "OVERDUE" ? true : Boolean(data.alertSent),
+        lastAlertStage: alert.stage,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+
+    for (const doc of paymentsSnap.docs) {
+      const data = doc.data();
+      const alert = classifyPaymentAlert(data, nowMs);
+      if (!alert) continue;
+
+      const token = await fetchUserFcmToken(data.userId, tokenCache);
+      if (token) {
+        try {
+          await messaging.send(
+            buildFcmMessage({
+              token,
+              title: alert.title,
+              body: alert.body,
+              type: "BILLING_DUE_ALERT",
+              targetId: doc.id,
+              route: "payments",
+              workspaceSubTab: 0,
+            })
+          );
+          sentCount += 1;
+        } catch (err) {
+          logger.warn("Failed to send payment FCM push", { docId: doc.id, code: err?.code });
+        }
+      }
+
+      await doc.ref.update({
+        status: alert.nextStatus,
+        lastAlertStage: alert.stage,
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+    }
+
+    logger.info("dailyFiscalAndBillingAlerts completed", {
+      deadlinesScanned: deadlinesSnap.size,
+      paymentsScanned: paymentsSnap.size,
+      sentCount,
+    });
   }
 );

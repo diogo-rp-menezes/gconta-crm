@@ -59,6 +59,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -73,12 +74,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
 import br.com.gconta.crm.R
 import br.com.gconta.crm.core.AppStrings
 import br.com.gconta.crm.core.signOut
 import br.com.gconta.crm.data.model.UiState
 import br.com.gconta.crm.data.repository.AiSupportRepository
 import br.com.gconta.crm.ui.components.BentoCard
+import br.com.gconta.crm.ui.navigation.AppRoutes
+import br.com.gconta.crm.ui.navigation.DeepLinkTarget
 import br.com.gconta.crm.ui.viewmodel.AiSupportViewModel
 import br.com.gconta.crm.ui.viewmodel.ClientsViewModel
 import br.com.gconta.crm.ui.viewmodel.CrmViewModel
@@ -91,7 +99,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.launch
 
 private data class NavDestination(
-    val id: Int,
+    val route: String,
     val label: String,
     val drawerSubtitle: String,
     val icon: ImageVector,
@@ -104,6 +112,8 @@ private data class NavDestination(
 fun MainShellScreen(
     strings: AppStrings,
     crmViewModel: CrmViewModel,
+    deepLinkTarget: DeepLinkTarget? = null,
+    onDeepLinkConsumed: () -> Unit = {},
     onSignedOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -235,15 +245,36 @@ fun MainShellScreen(
         return
     }
 
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var workspaceSubTab by remember { mutableIntStateOf(0) }
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: AppRoutes.DASHBOARD
+    var workspaceSubTab by rememberSaveable { mutableIntStateOf(0) }
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
 
-    BackHandler(enabled = drawerState.isOpen || selectedTab != 0) {
+    fun navigateToRoute(route: String) {
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    LaunchedEffect(deepLinkTarget) {
+        val target = deepLinkTarget ?: return@LaunchedEffect
+        if (target.route == AppRoutes.WORKSPACE) {
+            workspaceSubTab = target.workspaceSubTab
+        }
+        navigateToRoute(target.route)
+        onDeepLinkConsumed()
+    }
+
+    BackHandler(enabled = drawerState.isOpen || currentRoute != AppRoutes.DASHBOARD) {
         if (drawerState.isOpen) {
             scope.launch { drawerState.close() }
         } else {
-            selectedTab = 0
+            navigateToRoute(AppRoutes.DASHBOARD)
         }
     }
 
@@ -268,19 +299,21 @@ fun MainShellScreen(
     val hasAdminTabAccess = loadedProfile?.role == "ADMIN" || loadedProfile?.role == "AUDITOR"
 
     val allDestinations = listOf(
-        NavDestination(0, strings.navDashboard, strings.kpiSummary, Icons.Filled.Dashboard, "nav_dashboard"),
-        NavDestination(1, strings.navClients, strings.clientsExclusiveSubtitle, Icons.Filled.Business, "nav_clients", clientCountBadge),
-        NavDestination(2, strings.navWorkspace, "${strings.tabRequests} • ${strings.tabComms}", Icons.Filled.FolderShared, "nav_workspace"),
-        NavDestination(6, strings.navStaffDepartments, strings.staffDepartmentsSubtitle, Icons.Filled.Groups, "nav_staff_departments", staffDeptBadge),
-        NavDestination(3, strings.navPayments, strings.gatewayStatusTitle, Icons.Filled.Payments, "nav_payments"),
-        NavDestination(4, strings.navSupport, strings.aiBotSubtitle, Icons.Filled.SmartToy, "nav_support"),
-        NavDestination(5, if (hasAdminTabAccess) strings.navAdmin else strings.navSecurity, "RBAC • 2FA • LGPD", Icons.Filled.AdminPanelSettings, "nav_admin")
+        NavDestination(AppRoutes.DASHBOARD, strings.navDashboard, strings.kpiSummary, Icons.Filled.Dashboard, "nav_dashboard"),
+        NavDestination(AppRoutes.CLIENTS, strings.navClients, strings.clientsExclusiveSubtitle, Icons.Filled.Business, "nav_clients", clientCountBadge),
+        NavDestination(AppRoutes.WORKSPACE, strings.navWorkspace, "${strings.tabRequests} • ${strings.tabComms}", Icons.Filled.FolderShared, "nav_workspace"),
+        NavDestination(AppRoutes.STAFF_DEPARTMENTS, strings.navStaffDepartments, strings.staffDepartmentsSubtitle, Icons.Filled.Groups, "nav_staff_departments", staffDeptBadge),
+        NavDestination(AppRoutes.PAYMENTS, strings.navPayments, strings.gatewayStatusTitle, Icons.Filled.Payments, "nav_payments"),
+        NavDestination(AppRoutes.SUPPORT, strings.navSupport, strings.aiBotSubtitle, Icons.Filled.SmartToy, "nav_support"),
+        NavDestination(AppRoutes.ADMIN, if (hasAdminTabAccess) strings.navAdmin else strings.navSecurity, "RBAC • 2FA • LGPD", Icons.Filled.AdminPanelSettings, "nav_admin")
     )
 
     // Compact bottom bar uses 5 focused destinations (Painel, Clientes, Operações, Pagamentos, Admin);
     // Equipe & Deptos and Suporte 24h are 1-tap away in the Menu Drawer, Rail, Dashboard Bento Shortcuts, and Workspace chip.
-    val compactBarDestinations = allDestinations.filter { it.id in listOf(0, 1, 2, 3, 5) }
-    val currentDest = allDestinations.firstOrNull { it.id == selectedTab } ?: allDestinations.first()
+    val compactBarDestinations = allDestinations.filter {
+        it.route in setOf(AppRoutes.DASHBOARD, AppRoutes.CLIENTS, AppRoutes.WORKSPACE, AppRoutes.PAYMENTS, AppRoutes.ADMIN)
+    }
+    val currentDest = allDestinations.firstOrNull { it.route == currentRoute } ?: allDestinations.first()
 
     ModalNavigationDrawer(
         drawerState = drawerState,
@@ -326,11 +359,11 @@ fun MainShellScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                     allDestinations.forEach { dest ->
-                        val isClientsExclusive = dest.id == 1 || dest.id == 6
+                        val isClientsExclusive = dest.route == AppRoutes.CLIENTS || dest.route == AppRoutes.STAFF_DEPARTMENTS
                         NavigationDrawerItem(
-                            selected = selectedTab == dest.id,
+                            selected = currentRoute == dest.route,
                             onClick = {
-                                selectedTab = dest.id
+                                navigateToRoute(dest.route)
                                 scope.launch { drawerState.close() }
                             },
                             icon = { Icon(dest.icon, contentDescription = dest.label) },
@@ -407,7 +440,7 @@ fun MainShellScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (selectedTab == 1) "${currentDest.label} • ${strings.clientsExclusiveSubtitle}" else currentDest.label,
+                                    text = if (currentRoute == AppRoutes.CLIENTS) "${currentDest.label} • ${strings.clientsExclusiveSubtitle}" else currentDest.label,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
@@ -418,7 +451,7 @@ fun MainShellScreen(
                         actions = {
                             if (!useRail) {
                                 IconButton(
-                                    onClick = { selectedTab = 4 },
+                                    onClick = { navigateToRoute(AppRoutes.SUPPORT) },
                                     modifier = Modifier
                                         .size(48.dp)
                                         .testTag("nav_support")
@@ -426,7 +459,7 @@ fun MainShellScreen(
                                     Icon(
                                         imageVector = Icons.Filled.SmartToy,
                                         contentDescription = strings.navSupport,
-                                        tint = if (selectedTab == 4) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        tint = if (currentRoute == AppRoutes.SUPPORT) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                     )
                                 }
                             }
@@ -455,8 +488,8 @@ fun MainShellScreen(
                         NavigationBar(windowInsets = WindowInsets.navigationBars) {
                             compactBarDestinations.forEach { dest ->
                                 NavigationBarItem(
-                                    selected = selectedTab == dest.id,
-                                    onClick = { selectedTab = dest.id },
+                                    selected = currentRoute == dest.route,
+                                    onClick = { navigateToRoute(dest.route) },
                                     icon = {
                                         if (dest.badgeText != null) {
                                             BadgedBox(badge = { Badge { Text(dest.badgeText) } }) {
@@ -483,8 +516,8 @@ fun MainShellScreen(
                         NavigationRail {
                             allDestinations.forEach { dest ->
                                 NavigationRailItem(
-                                    selected = selectedTab == dest.id,
-                                    onClick = { selectedTab = dest.id },
+                                    selected = currentRoute == dest.route,
+                                    onClick = { navigateToRoute(dest.route) },
                                     icon = {
                                         if (dest.badgeText != null) {
                                             BadgedBox(badge = { Badge { Text(dest.badgeText) } }) {
@@ -501,128 +534,146 @@ fun MainShellScreen(
                         }
                     }
 
-                    when (selectedTab) {
-                        0 -> DashboardScreen(
-                            strings = strings,
-                            userEmail = crmViewModel.currentUserEmail,
-                            clientsState = clientsState,
-                            staffState = staffState,
-                            departmentsState = departmentsState,
-                            requestsState = requestsState,
-                            deadlinesState = deadlinesState,
-                            paymentsState = paymentsState,
-                            onLoadStarterTemplates = crmViewModel::loadStarterTemplates,
-                            onMarkDeadlineAlertSent = workspaceViewModel::markDeadlineAlertSent,
-                            onRecordExportAudit = crmViewModel::recordExportAudit,
-                            onPostMessage = crmViewModel::postMessage,
-                            onNavigateToClients = { selectedTab = 1 },
-                            onNavigateToStaffDepartments = { selectedTab = 6 },
-                            onNavigateToWorkspace = { subTab ->
-                                workspaceSubTab = subTab
-                                selectedTab = 2
-                            },
-                            onNavigateToPayments = { selectedTab = 3 },
-                            onNavigateToAdmin = { selectedTab = 5 }
-                        )
-                        1 -> ClientsScreen(
-                            strings = strings,
-                            clientsState = clientsState,
-                            onCreateClient = clientsViewModel::createClient,
-                            onUpdateClient = clientsViewModel::updateClient,
-                            onDeleteClient = clientsViewModel::deleteClient
-                        )
-                        2 -> WorkspaceScreen(
-                            strings = strings,
-                            initialTab = workspaceSubTab,
-                            clientsState = clientsState,
-                            staffState = staffState,
-                            departmentsState = departmentsState,
-                            requestsState = requestsState,
-                            deadlinesState = deadlinesState,
-                            documentsState = documentsState,
-                            commsState = commsState,
-                            onCreateRequest = workspaceViewModel::createRequest,
-                            onUpdateRequest = workspaceViewModel::updateRequest,
-                            onAdvanceRequestStatus = workspaceViewModel::advanceRequestStatus,
-                            onDeleteRequest = workspaceViewModel::deleteRequest,
-                            onCreateDeadline = workspaceViewModel::createDeadline,
-                            onMarkDeadlineFiled = workspaceViewModel::markDeadlineFiled,
-                            onDeleteDeadline = workspaceViewModel::deleteDeadline,
-                            onCreateDocument = workspaceViewModel::createDocument,
-                            onUploadLocalDocument = workspaceViewModel::createLocalDocumentAndEnqueueUpload,
-                            onToggleDocumentShare = workspaceViewModel::toggleDocumentShare,
-                            onDeleteDocument = workspaceViewModel::deleteDocument,
-                            onCreateCommunication = workspaceViewModel::createCommunication,
-                            onUpdateCommunication = workspaceViewModel::updateCommunication,
-                            onDeleteCommunication = workspaceViewModel::deleteCommunication,
-                            onNavigateToStaffDepartments = { selectedTab = 6 },
-                            onPostMessage = crmViewModel::postMessage
-                        )
-                        6 -> StaffDepartmentsScreen(
-                            strings = strings,
-                            staffState = staffState,
-                            departmentsState = departmentsState,
-                            onCreateStaff = staffViewModel::createStaffMember,
-                            onUpdateStaff = staffViewModel::updateStaffMember,
-                            onDeleteStaff = staffViewModel::deleteStaffMember,
-                            onCreateDepartment = staffViewModel::createDepartment,
-                            onUpdateDepartment = staffViewModel::updateDepartment,
-                            onDeleteDepartment = staffViewModel::deleteDepartment
-                        )
-                        3 -> PaymentsScreen(
-                            strings = strings,
-                            paymentsState = paymentsState,
-                            clients = clientsList,
-                            isGatewayConfigured = paymentGatewayConfigured,
-                            onCreatePayment = paymentsViewModel::createPayment,
-                            onConfirmPaid = paymentsViewModel::confirmPaymentPaid,
-                            onPostMessage = crmViewModel::postMessage
-                        )
-                        4 -> SupportScreen(
-                            strings = strings,
-                            messages = aiMessages,
-                            botState = aiBotState,
-                            sessions = aiSessions,
-                            currentSessionId = aiCurrentSessionId,
-                            alertBasedPrompts = aiAlertBasedPrompts,
-                            onSendPrompt = { prompt ->
-                                aiViewModel.sendUserMessage(
-                                    prompt = prompt,
-                                    languageCode = currentLang,
-                                    workspaceContextSummary = liveWorkspaceContext,
-                                    userId = crmViewModel.currentUserId
-                                )
-                            },
-                            onClearChat = aiViewModel::clearConversation,
-                            onPostMessage = crmViewModel::postMessage,
-                            onSelectSession = aiViewModel::selectSession,
-                            onCreateNewSession = aiViewModel::createNewSession
-                        )
-                        else -> AdminComplianceScreen(
-                            strings = strings,
-                            currentProfileState = profileState,
-                            adminUsersState = adminUsersState,
-                            auditLogsState = auditLogsState,
-                            requestsState = requestsState,
-                            deadlinesState = deadlinesState,
-                            paymentsState = paymentsState,
-                            currentLanguage = currentLang,
-                            currentDarkMode = currentDarkMode,
-                            onLanguageChange = crmViewModel::setLanguage,
-                            onDarkModeChange = crmViewModel::setDarkMode,
-                            twoFactorEnabled = firebaseMfaEnabled,
-                            totpEnrollment = totpEnrollment,
-                            onBegin2FA = { crmViewModel.beginTwoFactorEnrollment(context, credentialManager) },
-                            onEnable2FA = crmViewModel::completeTwoFactorEnrollment,
-                            onDisable2FA = { crmViewModel.disableTwoFactor(context, credentialManager) },
-                            onUpdateLgpdConsent = crmViewModel::updateLgpdConsent,
-                            onUpdateUserRole = crmViewModel::updateUserRole,
-                            onRecordExportAudit = crmViewModel::recordExportAudit,
-                            onPostMessage = crmViewModel::postMessage,
-                            onSignOut = {
-                                signOut(credentialManager, scope, onSignOutComplete = onSignedOut)
-                            }
-                        )
+                    NavHost(
+                        navController = navController,
+                        startDestination = AppRoutes.DASHBOARD,
+                        modifier = Modifier.weight(1f).fillMaxSize()
+                    ) {
+                        composable(AppRoutes.DASHBOARD) {
+                            DashboardScreen(
+                                strings = strings,
+                                userEmail = crmViewModel.currentUserEmail,
+                                clientsState = clientsState,
+                                staffState = staffState,
+                                departmentsState = departmentsState,
+                                requestsState = requestsState,
+                                deadlinesState = deadlinesState,
+                                paymentsState = paymentsState,
+                                onLoadStarterTemplates = crmViewModel::loadStarterTemplates,
+                                onMarkDeadlineAlertSent = workspaceViewModel::markDeadlineAlertSent,
+                                onRecordExportAudit = crmViewModel::recordExportAudit,
+                                onPostMessage = crmViewModel::postMessage,
+                                onNavigateToClients = { navigateToRoute(AppRoutes.CLIENTS) },
+                                onNavigateToStaffDepartments = { navigateToRoute(AppRoutes.STAFF_DEPARTMENTS) },
+                                onNavigateToWorkspace = { subTab ->
+                                    workspaceSubTab = subTab
+                                    navigateToRoute(AppRoutes.WORKSPACE)
+                                },
+                                onNavigateToPayments = { navigateToRoute(AppRoutes.PAYMENTS) },
+                                onNavigateToAdmin = { navigateToRoute(AppRoutes.ADMIN) }
+                            )
+                        }
+                        composable(AppRoutes.CLIENTS) {
+                            ClientsScreen(
+                                strings = strings,
+                                clientsState = clientsState,
+                                onCreateClient = clientsViewModel::createClient,
+                                onUpdateClient = clientsViewModel::updateClient,
+                                onDeleteClient = clientsViewModel::deleteClient
+                            )
+                        }
+                        composable(AppRoutes.WORKSPACE) {
+                            WorkspaceScreen(
+                                strings = strings,
+                                initialTab = workspaceSubTab,
+                                clientsState = clientsState,
+                                staffState = staffState,
+                                departmentsState = departmentsState,
+                                requestsState = requestsState,
+                                deadlinesState = deadlinesState,
+                                documentsState = documentsState,
+                                commsState = commsState,
+                                onCreateRequest = workspaceViewModel::createRequest,
+                                onUpdateRequest = workspaceViewModel::updateRequest,
+                                onAdvanceRequestStatus = workspaceViewModel::advanceRequestStatus,
+                                onDeleteRequest = workspaceViewModel::deleteRequest,
+                                onCreateDeadline = workspaceViewModel::createDeadline,
+                                onMarkDeadlineFiled = workspaceViewModel::markDeadlineFiled,
+                                onDeleteDeadline = workspaceViewModel::deleteDeadline,
+                                onCreateDocument = workspaceViewModel::createDocument,
+                                onUploadLocalDocument = workspaceViewModel::createLocalDocumentAndEnqueueUpload,
+                                onToggleDocumentShare = workspaceViewModel::toggleDocumentShare,
+                                onDeleteDocument = workspaceViewModel::deleteDocument,
+                                onCreateCommunication = workspaceViewModel::createCommunication,
+                                onUpdateCommunication = workspaceViewModel::updateCommunication,
+                                onDeleteCommunication = workspaceViewModel::deleteCommunication,
+                                onNavigateToStaffDepartments = { navigateToRoute(AppRoutes.STAFF_DEPARTMENTS) },
+                                onPostMessage = crmViewModel::postMessage
+                            )
+                        }
+                        composable(AppRoutes.STAFF_DEPARTMENTS) {
+                            StaffDepartmentsScreen(
+                                strings = strings,
+                                staffState = staffState,
+                                departmentsState = departmentsState,
+                                onCreateStaff = staffViewModel::createStaffMember,
+                                onUpdateStaff = staffViewModel::updateStaffMember,
+                                onDeleteStaff = staffViewModel::deleteStaffMember,
+                                onCreateDepartment = staffViewModel::createDepartment,
+                                onUpdateDepartment = staffViewModel::updateDepartment,
+                                onDeleteDepartment = staffViewModel::deleteDepartment
+                            )
+                        }
+                        composable(AppRoutes.PAYMENTS) {
+                            PaymentsScreen(
+                                strings = strings,
+                                paymentsState = paymentsState,
+                                clients = clientsList,
+                                isGatewayConfigured = paymentGatewayConfigured,
+                                onCreatePayment = paymentsViewModel::createPayment,
+                                onConfirmPaid = paymentsViewModel::confirmPaymentPaid,
+                                onPostMessage = crmViewModel::postMessage
+                            )
+                        }
+                        composable(AppRoutes.SUPPORT) {
+                            SupportScreen(
+                                strings = strings,
+                                messages = aiMessages,
+                                botState = aiBotState,
+                                sessions = aiSessions,
+                                currentSessionId = aiCurrentSessionId,
+                                alertBasedPrompts = aiAlertBasedPrompts,
+                                onSendPrompt = { prompt ->
+                                    aiViewModel.sendUserMessage(
+                                        prompt = prompt,
+                                        languageCode = currentLang,
+                                        workspaceContextSummary = liveWorkspaceContext,
+                                        userId = crmViewModel.currentUserId
+                                    )
+                                },
+                                onClearChat = aiViewModel::clearConversation,
+                                onPostMessage = crmViewModel::postMessage,
+                                onSelectSession = aiViewModel::selectSession,
+                                onCreateNewSession = aiViewModel::createNewSession
+                            )
+                        }
+                        composable(AppRoutes.ADMIN) {
+                            AdminComplianceScreen(
+                                strings = strings,
+                                currentProfileState = profileState,
+                                adminUsersState = adminUsersState,
+                                auditLogsState = auditLogsState,
+                                requestsState = requestsState,
+                                deadlinesState = deadlinesState,
+                                paymentsState = paymentsState,
+                                currentLanguage = currentLang,
+                                currentDarkMode = currentDarkMode,
+                                onLanguageChange = crmViewModel::setLanguage,
+                                onDarkModeChange = crmViewModel::setDarkMode,
+                                twoFactorEnabled = firebaseMfaEnabled,
+                                totpEnrollment = totpEnrollment,
+                                onBegin2FA = { crmViewModel.beginTwoFactorEnrollment(context, credentialManager) },
+                                onEnable2FA = crmViewModel::completeTwoFactorEnrollment,
+                                onDisable2FA = { crmViewModel.disableTwoFactor(context, credentialManager) },
+                                onUpdateLgpdConsent = crmViewModel::updateLgpdConsent,
+                                onUpdateUserRole = crmViewModel::updateUserRole,
+                                onRecordExportAudit = crmViewModel::recordExportAudit,
+                                onPostMessage = crmViewModel::postMessage,
+                                onSignOut = {
+                                    signOut(credentialManager, scope, onSignOutComplete = onSignedOut)
+                                }
+                            )
+                        }
                     }
                 }
             }

@@ -1,6 +1,7 @@
 package br.com.gconta.crm
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -11,8 +12,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
@@ -27,6 +30,8 @@ import br.com.gconta.crm.core.authStateFlow
 import br.com.gconta.crm.core.configureAppCheck
 import br.com.gconta.crm.data.repository.CrmRepository
 import br.com.gconta.crm.data.remote.AsaasFunctionsClient
+import br.com.gconta.crm.ui.navigation.DeepLinkTarget
+import br.com.gconta.crm.ui.navigation.parseDeepLinkFromIntent
 import br.com.gconta.crm.ui.screens.AuthScreen
 import br.com.gconta.crm.ui.screens.MainShellScreen
 import br.com.gconta.crm.ui.theme.GContaTheme
@@ -38,6 +43,8 @@ import com.google.firebase.functions.FirebaseFunctions
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var pendingDeepLink by mutableStateOf<DeepLinkTarget?>(null)
+
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
@@ -52,6 +59,7 @@ class MainActivity : ComponentActivity() {
         // Step 1: Configure App Check with launch intent before any UI or ViewModels
         configureAppCheck(this, intent)
         LocalNotificationHelper.ensureChannelDefault(this)
+        pendingDeepLink = parseDeepLinkFromIntent(intent)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -61,13 +69,27 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
-            GContaAppRoot()
+            GContaAppRoot(
+                deepLinkTarget = pendingDeepLink,
+                onDeepLinkConsumed = { pendingDeepLink = null }
+            )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        parseDeepLinkFromIntent(intent)?.let { target ->
+            pendingDeepLink = target
         }
     }
 }
 
 @Composable
-fun GContaAppRoot() {
+fun GContaAppRoot(
+    deepLinkTarget: DeepLinkTarget? = null,
+    onDeepLinkConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val prefsStore = remember(context) { UserPreferencesStore(context.applicationContext) }
@@ -120,6 +142,8 @@ fun GContaAppRoot() {
                 MainShellScreen(
                     strings = strings,
                     crmViewModel = crmViewModel,
+                    deepLinkTarget = deepLinkTarget,
+                    onDeepLinkConsumed = onDeepLinkConsumed,
                     onSignedOut = {}
                 )
             }
