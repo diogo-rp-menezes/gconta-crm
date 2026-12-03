@@ -26,6 +26,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import br.com.gconta.crm.data.remote.DriveUploadQueue
 import br.com.gconta.crm.data.remote.DriveUploadWorker
 import br.com.gconta.crm.data.remote.PendingDriveUpload
@@ -849,6 +850,8 @@ class CrmRepository(
                 "mimeType" to doc.mimeType.trim().take(100),
                 "fileSizeBytes" to doc.fileSizeBytes.coerceAtLeast(0L),
                 "sharedWithClient" to doc.sharedWithClient,
+                "driveSyncStatus" to doc.driveSyncStatus.trim().uppercase().ifBlank { "PENDING" },
+                "driveSyncError" to doc.driveSyncError.trim().take(500),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -1467,6 +1470,34 @@ class CrmRepository(
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun enqueueUpload(upload: PendingDriveUpload): Result<Unit> {
+        return try {
+            val workRequest = OneTimeWorkRequest.Builder(DriveUploadWorker::class.java)
+                .setInputData(
+                    workDataOf(
+                        "uploadId" to upload.id,
+                        "filePath" to upload.filePath,
+                        "fileName" to upload.fileName,
+                        "mimeType" to upload.mimeType,
+                        "clientName" to upload.clientName,
+                        "documentTitle" to upload.documentTitle,
+                        "category" to upload.category
+                    )
+                )
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                        .build()
+                )
+                .build()
+            WorkManager.getInstance(context!!)
+                .enqueueUniqueWork("drive_upload_${upload.id}", ExistingWorkPolicy.KEEP, workRequest)
+            Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(e)
         }

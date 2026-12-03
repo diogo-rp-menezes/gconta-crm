@@ -797,7 +797,8 @@ private fun CreateDriveDocDialog(
                             sourceType = "GOOGLE_DRIVE",
                             driveFileId = fileId,
                             driveUrl = url,
-                            sharedWithClient = true
+                            sharedWithClient = true,
+                            driveSyncStatus = "PENDING"
                         )
                     )
                 },

@@ -184,6 +184,8 @@ data class SharedDocument(
     val mimeType: String = "application/pdf",
     val fileSizeBytes: Long = 0L,
     val sharedWithClient: Boolean = true,
+    val driveSyncStatus: String = "PENDING",
+    val driveSyncError: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

@@ -467,6 +467,12 @@ fun WorkspaceDocumentsListContent(
                     Text(doc.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(doc.clientName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Text(doc.category, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        DriveSyncStatusBadge(doc.driveSyncStatus)
+                    }
                 }
             }
         }
@@ -547,6 +553,25 @@ fun StatusBadge(status: String) {
         "URGENT" -> Crimson600 to "Urgente"
         "OVERDUE" -> Crimson600 to "Vencido"
         "UPCOMING" -> Sky600 to "Próximo"
+        else -> MaterialTheme.colorScheme.primary to status
+    }
+    FilterChip(
+        selected = true,
+        onClick = {},
+        label = { Text(label, style = TextStyle(fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = color)) }
+    )
+}
+
+/**
+ * Badge de status de sincronização do upload para o Google Drive.
+ */
+@Composable
+fun DriveSyncStatusBadge(status: String) {
+    val (color, label) = when (status.trim().uppercase()) {
+        "PENDING" -> Amber500 to "Pendente"
+        "UPLOADING" -> Sky600 to "Enviando"
+        "SYNCED" -> Emerald500 to "Sincronizado"
+        "ERROR" -> Crimson600 to "Erro"
         else -> MaterialTheme.colorScheme.primary to status
     }
     FilterChip(

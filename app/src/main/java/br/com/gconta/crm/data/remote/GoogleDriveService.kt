@@ -1,3 +1,5 @@
+@file:Suppress("DEPRECATION")
+
 package br.com.gconta.crm.data.remote
 
 import com.squareup.moshi.JsonClass
@@ -5,6 +7,7 @@ import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.OkHttpClient
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.Response
@@ -90,6 +93,8 @@ class GoogleDriveService {
             .create(GoogleDriveUploadApi::class.java)
     }
 
+    private fun mediaType(mime: String): MediaType = mime.toMediaType()
+
     suspend fun uploadFile(
         oauthToken: String,
         fileName: String,
@@ -101,10 +106,10 @@ class GoogleDriveService {
         }
         return try {
             val metadata = RequestBody.create(
-                MediaType.parse("application/json"),
+                mediaType("application/json"),
                 """{"name":"$fileName","mimeType":"$mimeType"}""".trimIndent()
             )
-            val requestFile = fileBytes.asRequestBody(MediaType.parse(mimeType).toType())
+            val requestFile = RequestBody.create(mediaType(mimeType), fileBytes)
             val body = MultipartBody.Part.createFormData("file", fileName, requestFile)
             val response = uploadApi.uploadFile("Bearer $oauthToken", metadata, body)
             if (response.isSuccessful && response.body() != null) {

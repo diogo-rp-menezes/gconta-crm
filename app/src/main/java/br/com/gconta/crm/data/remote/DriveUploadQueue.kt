@@ -1,12 +1,17 @@
 package br.com.gconta.crm.data.remote
 
 import android.content.Context
+import androidx.datastore.core.DataStoreFactory
+import androidx.datastore.core.Serializer
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.PreferencesSerializer
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import java.io.File
 
 private const val PENDING_UPLOADS_KEY = "pending_drive_uploads"
 
@@ -22,30 +27,33 @@ data class PendingDriveUpload(
 )
 
 class DriveUploadQueue(private val context: Context) {
-    private val dataStore = context.preferencesDataStore(name = "gconta_drive_upload_queue")
+    private val dataStore = DataStoreFactory.create<Preferences>(
+        serializer = PreferencesSerializer as Serializer<Preferences>,
+        produceFile = { File(context.filesDir, "gconta_drive_upload_queue.preferences_pb") }
+    )
     private val pendingKey = stringPreferencesKey(PENDING_UPLOADS_KEY)
 
     suspend fun enqueue(upload: PendingDriveUpload) {
         dataStore.edit { prefs ->
             val current = prefs[pendingKey] ?: "[]"
-            val list = PendingDriveUpload.serializedFromJson(current) + upload
-            prefs[pendingKey] = PendingDriveUpload.serializedToJson(list)
+            val list = current.serializedFromJson() + upload
+            prefs[pendingKey] = list.serializedToJson()
         }
     }
 
     suspend fun remove(id: String) {
         dataStore.edit { prefs ->
             val current = prefs[pendingKey] ?: "[]"
-            val list = PendingDriveUpload.serializedFromJson(current)
+            val list = current.serializedFromJson()
                 .filter { it.id != id }
-            prefs[pendingKey] = PendingDriveUpload.serializedToJson(list)
+            prefs[pendingKey] = list.serializedToJson()
         }
     }
 
     suspend fun getAll(): List<PendingDriveUpload> {
-        return dataStore.data.map { prefs ->
+        return dataStore.data.map<Preferences, List<PendingDriveUpload>> { prefs ->
             val json = prefs[pendingKey] ?: "[]"
-            PendingDriveUpload.serializedFromJson(json)
+            json.serializedFromJson()
         }.first()
     }
 

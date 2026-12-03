@@ -5,8 +5,10 @@ import androidx.work.Data
 import androidx.work.ListenableWorker
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.google.android.gms.tasks.Tasks
 import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -28,7 +30,8 @@ class DriveUploadWorker(
         val category = inputData.getString("category") ?: "FISCAL"
 
         return runBlocking {
-            val token = FirebaseAuth.currentUser?.getIdToken(false) ?: return@runBlocking Result.failure()
+            val user = FirebaseAuth.getInstance().currentUser ?: return@runBlocking Result.failure()
+            val token = Tasks.await(user.getIdToken(false)).token ?: return@runBlocking Result.failure()
             val file = File(filePath)
             if (!file.exists()) {
                 queue.remove(uploadId)
@@ -46,12 +49,6 @@ class DriveUploadWorker(
                     Result.failure()
                 }
             }
-        }
-    }
-
-    private suspend fun runBlocking(block: () -> Result): Result {
-        return withContext(Dispatchers.Default) {
-            block()
         }
     }
 }
